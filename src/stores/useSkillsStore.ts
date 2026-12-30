@@ -99,7 +99,8 @@ let settingsMutationVersion = 0;
 
 export type SkillInstallResult =
   | { status: 'failed'; error: string }
-  | { status: 'installed'; reason: 'source' | 'refresh' | 'permission'; error?: string }
+  | { status: 'installed'; reason: 'source' | 'permission'; error?: string }
+  | { status: 'installed'; reason: 'refresh'; error: string; skill: SkillManifest }
   | { status: 'activated'; skill: SkillManifest };
 
 interface SkillsStore {
@@ -214,7 +215,7 @@ const installSkill = async (
   } catch (error) {
     const message = toServiceError(error).message;
     return installed
-      ? { status: 'installed', reason: 'refresh', error: message }
+      ? { status: 'installed', reason: 'refresh', error: message, skill: installed }
       : { status: 'failed', error: message };
   } finally {
     set({ saving: false });

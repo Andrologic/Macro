@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -11,7 +11,7 @@ import {
   resolveConfiguredConcurrency,
   resolveConcurrency,
   runWithConcurrency,
-  selectFilesForOptions,
+  selectExactTestFiles,
   selectTestFiles,
   spawnArgsForFile,
   usesProductionConditions,
@@ -125,20 +125,70 @@ describe('run options', () => {
     expect(options.only).toEqual([]);
   });
 
-  test('parses and deduplicates exact test paths', () => {
-    const options = parseRunOptions(['--only', 'src\\a.test.ts', '--only=src/b.test.tsx']);
-    expect(options.only).toEqual(['src/a.test.ts', 'src/b.test.tsx']);
-    expect(selectFilesForOptions(
-      ['src/a.test.ts', 'src/b.test.tsx', 'src/ab.test.ts'],
-      options,
-    )).toEqual(['src/a.test.ts', 'src/b.test.tsx']);
+  test('lists exact paths like discovery with both separator styles and no duplicates', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'macro-test-list-'));
+    try {
+      await mkdir(join(directory, 'src'));
+      await mkdir(join(directory, 'tmp'));
+      for (const file of ['src/a.test.ts', 'src/b.test.tsx', 'tmp/archive.test.ts']) {
+        await writeFile(join(directory, file), '');
+      }
+      const list = (...args: string[]) => {
+        const result = Bun.spawnSync([process.execPath, join(import.meta.dir, 'run-tests.mjs'), '--list', ...args], {
+          cwd: directory,
+        });
+        expect(result.exitCode).toBe(0);
+        return result.stdout.toString().trim().split(/\r?\n/);
+      };
+      expect(list()).toEqual(['src/a.test.ts', 'src/b.test.tsx']);
+      expect(list('SRC/B')).toEqual(['src/b.test.tsx']);
+      expect(list('--only', '.\\src\\b.test.tsx', '--only=./src/a.test.ts', '--only=src/b.test.tsx')).toEqual(list());
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
-  test('rejects missing exact paths and ambiguous filter combinations', () => {
-    expect(() => selectFilesForOptions(
-      ['src/a.test.ts'],
-      parseRunOptions(['--only', 'src/missing.test.ts']),
-    )).toThrow(/not found/i);
+  test('rejects excluded, hidden, non-test, missing and out-of-tree paths', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'macro-test-exact-'));
+    const root = join(directory, 'repo');
+    try {
+      await mkdir(join(root, 'tmp'), { recursive: true });
+      await mkdir(join(root, 'folder.test.ts'));
+      await writeFile(join(directory, 'outside.test.ts'), '');
+      for (const file of ['tmp/archive.test.ts', '.hidden.test.ts', 'source.ts', 'ok.test.ts']) {
+        await writeFile(join(root, file), '');
+      }
+      for (const file of [
+        'tmp\\archive.test.ts', '.hidden.test.ts', 'folder.test.ts', 'source.ts', 'missing.test.ts',
+        '../outside.test.ts', join(root, 'ok.test.ts'), 'tmp/../ok.test.ts', 'OK.test.ts',
+      ]) {
+        expect(() => selectExactTestFiles(['ok.test.ts', file], root)).toThrow(/Exact test file not found/);
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('never follows linked directories or files outside the repository', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'macro-test-links-'));
+    const root = join(directory, 'repo');
+    try {
+      await mkdir(root);
+      await mkdir(join(directory, 'other'));
+      const outside = join(directory, 'other/probe.test.ts');
+      await writeFile(outside, '');
+      await symlink(join(directory, 'other'), join(root, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
+      expect(() => selectExactTestFiles(['linked/probe.test.ts'], root)).toThrow(/not found/i);
+      if (process.platform !== 'win32') {
+        await symlink(outside, join(root, 'linked.test.ts'));
+        expect(() => selectExactTestFiles(['linked.test.ts'], root)).toThrow(/not found/i);
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects ambiguous filter combinations and missing option values', () => {
     expect(() => parseRunOptions(['--only', 'src/a.test.ts', 'stores'])).toThrow(/cannot be combined/i);
     expect(() => parseRunOptions(['--only'])).toThrow(/requires an exact/i);
   });

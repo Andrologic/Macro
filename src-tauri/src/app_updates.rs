@@ -1,3 +1,4 @@
+use crate::app_shutdown::{app_shutdown_prepare, ShutdownFailure};
 #[cfg(target_os = "windows")]
 use crate::core::process::background_command;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
@@ -27,6 +28,7 @@ const UPDATE_GENERATION_FILE: &str = "stage-generation";
 const PUBLICATION_BACKUP_FILE: &str = "staged-update.publication-backup.json";
 const UPDATE_LOCK_FILE: &str = "update-state.lock";
 const MAX_ACTIVATION_ATTEMPTS: u8 = 2;
+const ACTIVATION_UNCONFIRMED: &str = "UPDATE_ACTIVATION_UNCONFIRMED";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 const INSTALLER_CLOSE_REQUEST_FILE: &str = "macro-installer-close.request";
 const INSTALLER_CLOSE_ACCEPTED_FILE: &str = "macro-installer-close.accepted";
@@ -192,6 +194,9 @@ pub struct StagedUpdateManifest {
     pub package_size: u64,
     pub phase: StagedUpdatePhase,
     pub activation_attempts: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub installer_pid: Option<u32>,
     pub error: Option<String>,
 }
 
@@ -404,6 +409,89 @@ fn staged_update_belongs_to_current_install(
     current_version: &str,
 ) -> bool {
     manifest.current_version == current_version && manifest.version != current_version
+}
+
+fn reconcile_activation(
+    mut manifest: StagedUpdateManifest,
+    current_version: &str,
+    installer_running: impl FnOnce(&StagedUpdateManifest) -> bool,
+) -> Option<StagedUpdateManifest> {
+    // The running version is authoritative, even if the installer is still exiting.
+    if !staged_update_belongs_to_current_install(&manifest, current_version) {
+        return None;
+    }
+    if activation_in_progress(&manifest) && !installer_running(&manifest) {
+        // A successful spawn is not a successful installation. Keep the package
+        // and attempt count for a retry without claiming a known installer failure.
+        manifest.error = Some(ACTIVATION_UNCONFIRMED.to_string());
+    }
+    Some(manifest)
+}
+
+fn activation_in_progress(manifest: &StagedUpdateManifest) -> bool {
+    manifest.phase == StagedUpdatePhase::Activating && manifest.error.is_none()
+}
+
+fn may_start_activation(manifest: &StagedUpdateManifest, manual: bool) -> bool {
+    // A later clean exit is not consent to retry an interrupted installer.
+    !activation_in_progress(manifest)
+        && (manual || manifest.error.as_deref() != Some(ACTIVATION_UNCONFIRMED))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn installer_running(_directory: &Path, _manifest: &StagedUpdateManifest) -> bool {
+    // Local installs run synchronously under the update lock.
+    false
+}
+
+#[cfg(target_os = "windows")]
+fn installer_running(directory: &Path, manifest: &StagedUpdateManifest) -> bool {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, ERROR_SHARING_VIOLATION, WAIT_TIMEOUT},
+        System::Threading::{
+            OpenProcess, QueryFullProcessImageNameW, WaitForSingleObject,
+            PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+        },
+    };
+
+    let path = directory.join(format!("Macro-{}-setup.exe", manifest.version));
+    // Older manifests and crashes between spawn and PID publication have no
+    // process record. A mapped Windows executable cannot be opened for writing.
+    let image_in_use = || {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .is_err_and(|error| error.raw_os_error() == Some(ERROR_SHARING_VIOLATION as i32))
+    };
+    let Some(pid) = manifest.installer_pid else {
+        return image_in_use();
+    };
+    let handle = unsafe {
+        OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+            0,
+            pid,
+        )
+    };
+    if handle.is_null() {
+        return image_in_use();
+    }
+    // A PID can be reused. Verify the executable as well as process liveness.
+    let mut buffer = vec![0u16; 32768];
+    let mut length = buffer.len() as u32;
+    let running = unsafe { WaitForSingleObject(handle, 0) == WAIT_TIMEOUT };
+    let queried = running
+        && unsafe { QueryFullProcessImageNameW(handle, 0, buffer.as_mut_ptr(), &mut length) != 0 };
+    unsafe { CloseHandle(handle) };
+    if !queried {
+        return image_in_use();
+    }
+    let image = std::ffi::OsString::from_wide(&buffer[..length as usize]);
+    match (fs::canonicalize(image), fs::canonicalize(&path)) {
+        (Ok(actual), Ok(expected)) => actual == expected,
+        _ => image_in_use(),
+    }
 }
 
 fn clean_shutdown_matches(
@@ -655,6 +743,17 @@ fn publish_staged_update_directory_with_generation(
         }
     }
     let previous_manifest = read_manifest_file(&directory.join(MANIFEST_FILE))?;
+    // Installation may have started while this client was downloading.
+    if let Some(active) = previous_manifest.as_ref().filter(|item| {
+        activation_in_progress(item)
+            && expected_generation == Some(item.generation.as_str())
+            && item.target == manifest.target
+            && staged_update_belongs_to_current_install(item, &manifest.current_version)
+            && cached_manifest_has_signed_version(item)
+            && installer_running(directory, item)
+    }) {
+        return Ok(active.clone());
+    }
     let previous_generation = read_update_generation_directory(directory)?;
     write_publication_backup(
         directory,
@@ -755,26 +854,28 @@ fn read_manifest_recovering_unlocked(
     app: &AppHandle,
 ) -> Result<Option<StagedUpdateManifest>, String> {
     let directory = update_dir(app)?;
-    let manifest = read_manifest_directory_recovering_unlocked(&directory)?;
-    if let Some(manifest) = manifest.as_ref() {
-        let channel = manifest
-            .target
-            .split_once('-')
-            .map(|(channel, _)| channel)
-            .unwrap_or_default();
-        if !cached_manifest_has_signed_version(manifest)
-            || !update_target_matches_channel(app, &manifest.target)?
-            || !cached_update_version_allowed(
-                channel,
-                &app.package_info().version,
-                &manifest.version,
-            )
-        {
-            invalidate_and_clear_staged_update_directory(&directory)?;
-            return Ok(None);
-        }
+    let Some(manifest) = read_manifest_directory_recovering_unlocked(&directory)? else {
+        return Ok(None);
+    };
+    let channel = manifest
+        .target
+        .split_once('-')
+        .map(|(channel, _)| channel)
+        .unwrap_or_default();
+    if !cached_manifest_has_signed_version(&manifest)
+        || !update_target_matches_channel(app, &manifest.target)?
+        || !cached_update_version_allowed(channel, &app.package_info().version, &manifest.version)
+    {
+        invalidate_and_clear_staged_update_directory(&directory)?;
+        return Ok(None);
     }
-    Ok(manifest)
+    let update = reconcile_activation(manifest, &app.package_info().version.to_string(), |item| {
+        installer_running(&directory, item)
+    });
+    if update.is_none() {
+        clear_staged_update(app)?;
+    }
+    Ok(update)
 }
 
 fn cached_manifest_has_signed_version(manifest: &StagedUpdateManifest) -> bool {
@@ -972,16 +1073,10 @@ fn consume_matching_clean_shutdown(
 pub fn app_update_status(app: AppHandle) -> Result<AppUpdateSnapshot, String> {
     let _state_guard = lock_update_state();
     let _file_guard = lock_update_directory(&update_dir(&app)?)?;
-    cleanup_installer_artifacts(&app);
     let current_version = app.package_info().version.to_string();
-    let mut update = read_manifest_recovering_unlocked(&app)?;
-    if let Some(item) = update.as_ref() {
-        if !update_target_matches_channel(&app, &item.target)? {
-            update = None;
-        } else if !staged_update_belongs_to_current_install(item, &current_version) {
-            clear_staged_update(&app)?;
-            update = None;
-        }
+    let update = read_manifest_recovering_unlocked(&app)?;
+    if !update.as_ref().is_some_and(activation_in_progress) {
+        cleanup_installer_artifacts(&app);
     }
     Ok(AppUpdateSnapshot {
         current_version,
@@ -1007,6 +1102,14 @@ pub async fn app_update_check_and_stage(app: AppHandle) -> Result<AppUpdateSnaps
     let stage_generation = {
         let _state_guard = lock_update_state();
         let _file_guard = lock_update_directory(&update_directory)?;
+        if let Some(update) =
+            read_manifest_recovering_unlocked(&app)?.filter(activation_in_progress)
+        {
+            return Ok(AppUpdateSnapshot {
+                current_version,
+                update: Some(update),
+            });
+        }
         read_update_generation_directory(&update_directory)?
     };
     let mut builder = app
@@ -1076,6 +1179,7 @@ pub async fn app_update_check_and_stage(app: AppHandle) -> Result<AppUpdateSnaps
         package_size,
         phase: StagedUpdatePhase::Staged,
         activation_attempts: 0,
+        installer_pid: None,
         error: None,
     };
     if !update_target_matches_channel(&app, &manifest.target)? {
@@ -1102,39 +1206,71 @@ pub fn app_update_discard(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn app_update_install_now(app: AppHandle) -> Result<bool, String> {
-    let activation_app = app.clone();
-    let started =
-        tauri::async_runtime::spawn_blocking(move || activate_staged_update(&activation_app, true))
-            .await
-            .map_err(|error| format!("UPDATE_ACTIVATION_FAILED: {error}"))??;
-    if started {
-        Ok(true)
-    } else if staged_update_requires_native_confirmation(&app)? {
-        Ok(false)
-    } else {
-        require_activation_started(false).map(|_| true)
-    }
+pub(crate) async fn app_update_install_now(
+    app: AppHandle,
+    webview: tauri::Webview,
+    expected_version: String,
+    approved_runs: Vec<String>,
+) -> Result<bool, ShutdownFailure> {
+    // Keep cancellation reversible, including the native downgrade dialog. The
+    // final ownership check and retirement belong immediately before installation.
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut shutdown_started = false;
+        let result = activate_with_consent(&app, Some(&expected_version), || {
+            match tauri::async_runtime::block_on(app_shutdown_prepare(webview, approved_runs)) {
+                Ok(()) => {
+                    shutdown_started = true;
+                    Ok(())
+                }
+                Err(error) => {
+                    shutdown_started = error.shutdown_started;
+                    Err("UPDATE_PREPARATION_FAILED".to_string())
+                }
+            }
+        });
+        result.map_err(|code| ShutdownFailure {
+            code,
+            shutdown_started,
+        })
+    })
+    .await
+    .map_err(|_| ShutdownFailure {
+        code: "UPDATE_ACTIVATION_FAILED".into(),
+        shutdown_started: true,
+    })?
 }
 
-fn require_activation_started(started: bool) -> Result<(), String> {
-    if started {
-        Ok(())
-    } else {
+fn missing_staged_update(manual: bool) -> Result<bool, String> {
+    if manual {
         Err("UPDATE_STAGED_PACKAGE_MISSING".to_string())
+    } else {
+        Ok(false)
     }
 }
 
-pub fn activate_staged_update(app: &AppHandle, force: bool) -> Result<bool, String> {
+pub fn activate_staged_update(app: &AppHandle) -> Result<bool, String> {
+    activate_with_consent(app, None, || Ok(()))
+}
+
+fn activate_with_consent(
+    app: &AppHandle,
+    expected_version: Option<&str>,
+    prepare: impl FnOnce() -> Result<(), String>,
+) -> Result<bool, String> {
+    let force = expected_version.is_some();
     if cfg!(debug_assertions) && !force {
         return Ok(false);
     }
     let state_guard = lock_update_state();
     let file_guard = lock_update_directory(&update_dir(app)?)?;
     let Some((manifest, bytes)) = load_staged_update_for_activation(app, force, true, None)? else {
-        return Ok(false);
+        return missing_staged_update(force);
     };
+    if expected_version.is_some_and(|version| version != manifest.version) {
+        return Err("UPDATE_STAGED_PACKAGE_CHANGED".into());
+    }
     if !cached_update_is_downgrade(&app.package_info().version, &manifest.version) {
+        prepare()?;
         return install_verified_staged_update(app, manifest, &bytes);
     }
 
@@ -1165,8 +1301,9 @@ pub fn activate_staged_update(app: &AppHandle, force: bool) -> Result<bool, Stri
     let Some((manifest, bytes)) =
         load_staged_update_for_activation(app, force, false, Some(&manifest))?
     else {
-        return Ok(false);
+        return missing_staged_update(force);
     };
+    prepare()?;
     install_verified_staged_update(app, manifest, &bytes)
 }
 
@@ -1185,8 +1322,7 @@ fn load_staged_update_for_activation(
         return Ok(None);
     }
     let current_version = app.package_info().version.to_string();
-    if !staged_update_belongs_to_current_install(&manifest, &current_version) {
-        clear_staged_update(app)?;
+    if !may_start_activation(&manifest, force) {
         return Ok(None);
     }
     if !confirmed_manifest_matches(expected, &manifest) {
@@ -1224,6 +1360,7 @@ fn install_verified_staged_update(
 ) -> Result<bool, String> {
     manifest.phase = StagedUpdatePhase::Activating;
     manifest.activation_attempts = manifest.activation_attempts.saturating_add(1);
+    manifest.installer_pid = None;
     manifest.error = None;
     write_manifest(app, &manifest)?;
 
@@ -1361,10 +1498,16 @@ fn install_package(
         return Err("UPDATE_INSTALLER_VERSION_MISMATCH".to_string());
     }
 
-    background_command(&installer_path)
+    let installer = background_command(&installer_path)
         .args(["/S", "/R", "/UPDATE"])
         .spawn()
         .map_err(|error| format!("Failed to launch silent installation: {error}"))?;
+    let mut launched = manifest.clone();
+    launched.installer_pid = Some(installer.id());
+    if let Err(error) = write_manifest(app, &launched) {
+        // The installer is already waiting for Macro to exit.
+        tracing::warn!("Could not record the running update installer: {error}");
+    }
     app.exit(0);
     Ok(())
 }
@@ -1504,10 +1647,10 @@ mod tests {
     #[test]
     fn forced_activation_requires_a_staged_package() {
         assert_eq!(
-            super::require_activation_started(false),
+            super::missing_staged_update(true),
             Err("UPDATE_STAGED_PACKAGE_MISSING".into())
         );
-        assert_eq!(super::require_activation_started(true), Ok(()));
+        assert_eq!(super::missing_staged_update(false), Ok(false));
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -1637,6 +1780,7 @@ mod tests {
             package_size: 0,
             phase: StagedUpdatePhase::Staged,
             activation_attempts: 0,
+            installer_pid: None,
             error: None,
         }
     }
@@ -1900,6 +2044,76 @@ mod tests {
         assert!(staged_update_belongs_to_current_install(&staged, "1.2.0"));
         assert!(!staged_update_belongs_to_current_install(&staged, "1.4.0"));
         assert!(!staged_update_belongs_to_current_install(&staged, "1.3.0"));
+    }
+
+    fn windows_activation() -> StagedUpdateManifest {
+        let mut update = manifest("1.2.0", "1.3.0");
+        update.phase = StagedUpdatePhase::Activating;
+        update.activation_attempts = 1;
+        update
+    }
+
+    #[test]
+    fn windows_activation_without_a_running_installer_is_unconfirmed() {
+        for pid in [None, Some(42)] {
+            let mut update = windows_activation();
+            update.installer_pid = pid;
+            let recovered =
+                super::reconcile_activation(update.clone(), "1.2.0", |_| false).unwrap();
+            assert!(!super::activation_in_progress(&recovered));
+            assert!(!super::may_start_activation(&recovered, false));
+            assert!(super::may_start_activation(&recovered, true));
+            update.error = Some("UPDATE_ACTIVATION_UNCONFIRMED".to_string());
+            assert_eq!(recovered, update);
+        }
+    }
+
+    #[test]
+    fn windows_activation_is_complete_when_the_target_is_running() {
+        assert!(
+            super::reconcile_activation(windows_activation(), "1.3.0", |_| {
+                panic!("an exiting installer cannot override the running version")
+            })
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn windows_activation_stays_in_progress_while_the_installer_runs() {
+        let mut update = windows_activation();
+        update.installer_pid = Some(42);
+        let recovered = super::reconcile_activation(update.clone(), "1.2.0", |item| {
+            item.installer_pid == Some(42)
+        })
+        .unwrap();
+        assert!(super::activation_in_progress(&recovered));
+        assert!(!super::may_start_activation(&recovered, true));
+        assert!(!super::may_start_activation(&recovered, false));
+        assert_eq!(recovered, update);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_activation_checks_the_image_and_handles_missing_process_records() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let mut update = windows_activation();
+        let path = directory.path().join("Macro-1.3.0-setup.exe");
+        std::fs::write(&path, b"fixture").unwrap();
+
+        update.installer_pid = Some(std::process::id());
+        assert!(!super::installer_running(directory.path(), &update));
+
+        update.installer_pid = None;
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        assert!(super::installer_running(directory.path(), &update));
+        drop(lock);
+        assert!(!super::installer_running(directory.path(), &update));
+        assert_eq!(std::fs::read(path).unwrap(), b"fixture");
     }
 
     #[test]

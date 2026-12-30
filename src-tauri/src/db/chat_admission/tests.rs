@@ -3478,3 +3478,201 @@ async fn restored_copy_publishes_all_images_and_rolls_back_after_an_image_write_
         .await
         .is_err());
 }
+
+async fn interrupted_chat(
+    reserve: bool,
+    tool: bool,
+) -> (TempDir, SqlitePool, crate::core::db_state::DbPool) {
+    let (dir, pool) = fixture().await;
+    let owner = crate::core::db_state::DbPool::default();
+    owner.set_ready(pool.clone()).await.unwrap();
+    let runtime = runtime::ChatAdmissionRuntime::default();
+    let context = runtime
+        .begin(owner.clone(), "window", "browser", "source", "reply")
+        .await
+        .unwrap();
+    let parent = runtime.parent("window", &context, "source").await.unwrap();
+    sqlx::query(
+        "INSERT INTO messages(id,conversation_id,role,content,created_at,turn_id) VALUES
+             ('question','source','user','Continue?','u','reply'),
+             ('answer','source','assistant','','v','reply')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    if reserve {
+        intents::reserve_response(&parent, "window", "answer")
+            .await
+            .unwrap();
+    }
+    if tool {
+        let child = parent.child(WorkKind::Tool, None).await.unwrap();
+        child.dispatched().await.unwrap();
+        child.result_pending().await.unwrap();
+        child.completed().await.unwrap();
+    }
+    let invocation = parent.provider_invocation("request").await.unwrap();
+    invocation.dispatched().await.unwrap();
+    let attempt = invocation
+        .provider_attempt_with_boundary(
+            "attempt",
+            "provider",
+            "context",
+            ProviderBoundary::IndependentRequest,
+        )
+        .await
+        .unwrap();
+    attempt.dispatched().await.unwrap();
+    attempt.unknown().await.unwrap();
+    let mut db = pool.acquire().await.unwrap();
+    assert_eq!(
+        interrupted::retryable_message(&mut db, "source", "reply", None)
+            .await
+            .unwrap(),
+        None
+    );
+    drop(db);
+    drop((attempt, invocation, parent, runtime));
+    owner.set_initializing().await;
+    reconcile_after_restart(&pool).await.unwrap();
+
+    owner.set_ready(pool.clone()).await.unwrap();
+    (dir, pool, owner)
+}
+
+#[tokio::test]
+async fn interrupted_question_requires_local_closure_and_an_empty_latest_turn_without_tools() {
+    for (reserve, tool) in [(false, false), (true, false), (true, true)] {
+        let (_dir, pool, _owner) = interrupted_chat(reserve, tool).await;
+        let mut db = pool.acquire().await.unwrap();
+        let question = interrupted::retryable_message(&mut db, "source", "reply", None)
+            .await
+            .unwrap();
+        assert_eq!(
+            question.as_deref(),
+            (reserve && !tool).then_some("question")
+        );
+    }
+}
+
+#[tokio::test]
+async fn interrupted_replay_preserves_newer_messages_and_rechecks_the_admitted_session() {
+    let (_dir, pool, owner) = interrupted_chat(true, false).await;
+    let mut db = pool.acquire().await.unwrap();
+    sqlx::query("UPDATE messages SET content='Result' WHERE id='answer'")
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    assert_eq!(
+        interrupted::retryable_message(&mut db, "source", "reply", None)
+            .await
+            .unwrap(),
+        None
+    );
+    sqlx::query("UPDATE messages SET content='' WHERE id='answer'")
+        .execute(&mut *db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO messages(id,conversation_id,role,content,created_at,turn_id) VALUES('later','source','user','Next','w','next')")
+            .execute(&mut *db).await.unwrap();
+    assert_eq!(
+        interrupted::retryable_message(&mut db, "source", "reply", None)
+            .await
+            .unwrap(),
+        None
+    );
+
+    drop(db);
+
+    let runtime = runtime::ChatAdmissionRuntime::default();
+    let context = runtime
+        .begin(owner.clone(), "window", "new-browser", "source", "retry")
+        .await
+        .unwrap();
+    let prepare = || repository::PrepareConversationReplayInput {
+        conversation_id: "source",
+        message_id: "question",
+        session_id: "retry",
+        turn_id: "retry",
+        interrupted_turn_id: Some("reply"),
+        replay_id: "regeneration",
+        content: "Continue?",
+        hidden_context: None,
+        context_refs_json: None,
+        provider_input_items_json: None,
+        code_checkpoints_json: None,
+        delete_context_compaction_state: false,
+    };
+    let rejected = repository::prepare_conversation_replay(&pool, prepare())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(rejected, DbError::Validation(reason) if reason == "chat_admission_replay_changed")
+    );
+    let later = sqlx::query("DELETE FROM messages WHERE id='later'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(later.rows_affected(), 1);
+    let stale = repository::PrepareConversationReplayInput {
+        session_id: "stale",
+        ..prepare()
+    };
+    assert!(
+        matches!(repository::prepare_conversation_replay(&pool, stale).await, Err(DbError::Validation(reason)) if reason == "chat_admission_replay_changed")
+    );
+    repository::prepare_conversation_replay(&pool, prepare())
+        .await
+        .unwrap();
+    let messages: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id,turn_id FROM messages WHERE conversation_id='source' ORDER BY created_at",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        messages,
+        [
+            ("message".to_string(), "turn".to_string()),
+            ("question".to_string(), "retry".to_string())
+        ]
+    );
+    let unknown: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM chat_admission_operations WHERE turn_id='reply' AND kind='provider' AND phase='unknown'").fetch_one(&pool).await.unwrap();
+    assert_eq!(unknown, 2);
+
+    // A second interruption after a successful trim still has the first
+    // reservation in the journal. Only its old, absent placeholder is ignorable.
+    let parent = runtime.parent("window", &context, "source").await.unwrap();
+    sqlx::query("INSERT INTO messages(id,conversation_id,role,content,created_at,turn_id) VALUES('next-answer','source','assistant','','v','retry')").execute(&pool).await.unwrap();
+    intents::reserve_response(&parent, "window", "next-answer")
+        .await
+        .unwrap();
+    let pending = parent
+        .provider_attempt_with_boundary(
+            "second",
+            "provider",
+            "context",
+            ProviderBoundary::IndependentRequest,
+        )
+        .await
+        .unwrap();
+    pending.dispatched().await.unwrap();
+    drop((pending, parent, runtime));
+    owner.set_initializing().await;
+    reconcile_after_restart(&pool).await.unwrap();
+    let mut db = pool.acquire().await.unwrap();
+    assert_eq!(
+        interrupted::retryable_message(&mut db, "source", "retry", None)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("question")
+    );
+    sqlx::query("INSERT INTO messages(id,conversation_id,role,content,created_at,turn_id) VALUES('answer','source','assistant','Recovered','t','reply')").execute(&mut *db).await.unwrap();
+    assert_eq!(
+        interrupted::retryable_message(&mut db, "source", "retry", None)
+            .await
+            .unwrap(),
+        None
+    );
+}

@@ -267,16 +267,28 @@ describe('ContextWindowIndicator', () => {
     expect(document.body.textContent).toContain('file_limit_reached');
   });
 
-  it('renders a clockwise fill based on the usable context pressure', async () => {
+  it.each([82, 100, 125])('shows %i%% of the useful budget and caps both gauges', async (percent) => {
     await act(async () => {
-      root?.render(<ContextWindowIndicator diagnostics={buildDiagnostics()} />);
+      root?.render(
+        <ContextWindowIndicator diagnostics={buildDiagnostics({ usableRatio: percent / 100 })} />,
+      );
       await flushRender();
     });
 
-    const fill = document.body.querySelector('[data-testid="context-window-fill"]');
-    expect(fill).not.toBeNull();
+    const button = container?.querySelector('button');
+    expect(button?.title).toContain(`${percent}% du budget utile`);
+    const gauge = Math.min(percent, 100);
+    const fill = container?.querySelector('[data-testid="context-window-fill"]');
     expect(fill?.getAttribute('stroke-linecap')).toBe('round');
-    expect(fill?.getAttribute('stroke-dasharray')).toBe('82 100');
+    expect(fill?.getAttribute('stroke-dasharray')).toBe(`${gauge} 100`);
+
+    await act(async () => {
+      button?.click();
+      await flushRender();
+    });
+
+    expect(container?.textContent).toContain(`${percent}%`);
+    expect(container?.querySelector<HTMLElement>('[style*="width:"]')?.style.width).toBe(`${gauge}%`);
   });
 
   it('shows a compacting wave clipped to the active context fill', async () => {

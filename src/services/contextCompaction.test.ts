@@ -1,5 +1,6 @@
 import { MacroServiceError } from './contracts/errors';
 import { describe, expect, it } from 'bun:test';
+import { estimateTextTokens } from './contextTokenEstimation';
 
 import type { ChatMessage } from '../types';
 import type { Citation } from '../stores/useCitationsStore';
@@ -180,6 +181,29 @@ describe('buildCompactedMessagesForRequest', () => {
     expect(footprint.reservedTokens).toBe(50);
     expect(footprint.usableContextTokens).toBe(50);
     expect(footprint.threshold).toBe('blocking');
+  });
+
+  it('reclassifies an unchanged payload after compaction without serializing it again', async () => {
+    const orderedMessages = [makeMessage('u1', 'user', 'Continue.')];
+    let calls = 0;
+    const result = await buildCompactedMessagesForRequest({
+      systemMessage: 'You are Macro.',
+      preparedMessages: makePreparedMessages(orderedMessages),
+      orderedMessages,
+      citations: [],
+      toolDefinitions: [],
+      modelContextWindowTokens: 5_000,
+      outputLimitTokens: 500,
+      mode: 'background',
+      estimateSerializedPayloadTokens: () => {
+        calls += 1;
+        return 4_200;
+      },
+    });
+
+    expect(calls).toBe(1);
+    expect(result.footprintBefore.reason).toBe('total_context_ratio');
+    expect(result.footprintAfter.reason).toBe('post_compaction_overflow');
   });
 
   it('prunes a superseded read while preserving the newest result and protected tool output', () => {
@@ -812,6 +836,35 @@ describe('buildCompactedMessagesForRequest', () => {
 
     expect(footprint.hiddenContextTokens).toBe(0);
     expect(footprint.summaryTokens).toBeGreaterThan(0);
+  });
+
+  it('counts only recent tool blocks toward the hidden context threshold after a summary', () => {
+    const recent = `<tool_context tool="read">\n${'recent output\n'.repeat(1200)}</tool_context>`;
+    const orderedMessages = [
+      makeMessage('u2', 'user', 'Continue.'),
+      makeMessage('a2', 'assistant', 'Recent result.', { hidden_context: recent }),
+    ];
+    const footprint = estimateConversationFootprint({
+      systemMessage: 'You are Macro.',
+      preparedMessages: [
+        {
+          role: 'system',
+          content: '[COMPACTED CONVERSATION STATE]\n<tool_context tool="read">old output</tool_context>',
+        },
+        ...makePreparedMessages(orderedMessages),
+      ],
+      orderedMessages,
+      citations: [],
+      toolDefinitions,
+      modelContextWindowTokens: 16_000,
+      budgetPolicy: { reservedTokens: 0 },
+      mode: 'after_compaction',
+    });
+
+    expect(footprint.hiddenContextTokens).toBe(estimateTextTokens(recent));
+    expect(footprint.hiddenContextRatio).toBeGreaterThan(0.2);
+    expect(footprint.threshold).toBe('background');
+    expect(footprint.reason).toBe('hidden_context_ratio');
   });
 
   it('moves compacted provider tool-call details into plain context', async () => {

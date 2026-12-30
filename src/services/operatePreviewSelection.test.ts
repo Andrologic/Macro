@@ -20,6 +20,17 @@ it('selects the most specific visible element and leaves empty space unselected'
   expect(previewSelection(page.elements, { x: 0, y: 0 }, { x: 0, y: 0 })).toBeUndefined();
 });
 
+it('uses the initial point for horizontal and vertical drags', () => {
+  const from = { x: 125, y: 44 };
+  expect(previewSelection(page.elements, from, { x: 119, y: 44 })).toBe(page.elements[1]);
+  expect(previewSelection(page.elements, from, { x: 125, y: 29 })).toBe(page.elements[1]);
+});
+
+it('selects a rectangle when both dimensions reach six pixels', () => {
+  expect(previewSelection(page.elements, { x: 125, y: 44 }, { x: 119, y: 38 }))
+    .toEqual({ x: 119, y: 38, w: 6, h: 6 });
+});
+
 it('keeps copied page text from turning into a context reference and drops the page path', () => {
   const content = formatBrowserExcerpt({
     origin: 'https://example.test/path?example=test#page', tag: 'h2', text: '[file: Example] title',

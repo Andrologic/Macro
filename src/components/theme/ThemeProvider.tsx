@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, createContext, useContext } from 'react';
+import { useEffect, useState, createContext, useContext } from 'react';
 import { useAppStore } from '../../stores/useAppStore';
 import { applyTheme } from '../../utils/themeUtils';
 import { useNativeMacWindowTheme } from '../../hooks/useNativeMacWindowTheme';
@@ -242,41 +242,45 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // THEME CHANGE HANDLER
   // ==========================================================================
 
-  const handleThemeChange = useCallback(async (themeId: string): Promise<void> => {
-    if (!manifest) return;
+  useEffect(() => {
+    if (isLoading || !manifest || activeThemeId === currentThemeId) return;
 
-    // Check cache first
-    const cachedTheme = loadThemeFromCache(themeId);
+    const cachedTheme = loadThemeFromCache(activeThemeId);
     if (cachedTheme) {
       applyTheme(cachedTheme);
       setCurrentTheme(cachedTheme);
-      setCurrentThemeId(themeId);
+      setCurrentThemeId(activeThemeId);
       return;
     }
 
-    // Fetch from network
-    const themeEntry = manifest.themes.find((t) => t.id === themeId);
-    if (themeEntry) {
+    const themeEntry = manifest.themes.find((t) => t.id === activeThemeId);
+    if (!themeEntry) return;
+
+    let cancelled = false;
+    const isCurrent = () => !cancelled && useAppStore.getState().activeThemeId === activeThemeId;
+    const loadTheme = async () => {
       try {
         const response = await fetch(themeEntry.path);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const theme: Theme = await response.json();
+        if (!isCurrent()) return;
+
         applyTheme(theme);
         setCurrentTheme(theme);
-        setCurrentThemeId(themeEntry.id);
-        saveThemeToCache(themeEntry.id, theme);
+        setCurrentThemeId(activeThemeId);
+        saveThemeToCache(activeThemeId, theme);
       } catch (error) {
-        console.error(`[ThemeProvider] Failed to load theme ${themeId}:`, error);
+        if (!isCurrent()) return;
+        useAppStore.getState().setTheme(currentThemeId);
+        console.error(`[ThemeProvider] Failed to load theme ${activeThemeId}:`, error);
       }
-    }
-  }, [manifest]);
+    };
 
-  // React to theme ID changes
-  useEffect(() => {
-    // Only handle changes after initial load
-    if (!isLoading && activeThemeId !== currentThemeId) {
-      void handleThemeChange(activeThemeId);
-    }
-  }, [activeThemeId, currentThemeId, isLoading, handleThemeChange]);
+    void loadTheme();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeThemeId, currentThemeId, isLoading, manifest]);
 
   // ==========================================================================
   // PRELOAD OTHER THEMES

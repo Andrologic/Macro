@@ -1,13 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
+import { createTranslationMock, installReactI18nextMock } from './test-utils/reactI18nextMock';
+import { modalLoaders } from './components/modals/modalLoaders';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { inspectionFixture030 } from './services/agsdl/runInspection030.testSupport';
 import { closeServerItem, openServerItem, openWorkflowRun030, setOperateGraphOpen } from './services/operateWorkspace';
 import { serverExample } from './services/operateServerInbox.testSupport';
 import { useArchitectLibraryStore } from './stores/useArchitectLibraryStore';
+import { useCodeFileStore } from './stores/useCodeFileStore';
 import { useConversationArchiveStore } from './stores/useConversationArchiveStore';
 
+const modalImports: string[] = [];
+
 type AppStoreState = {
+  settingsOpen: boolean;
+  closeSettings: () => void;
   mode: 'Chat' | 'Architect' | 'Implement';
   selectedTaskId: string | null;
   isLeftPanelOpen: boolean;
@@ -40,6 +47,7 @@ type AppBootstrapSnapshot = {
 
 let appState: AppStoreState;
 let toggleLeftFromShortcut: (() => void) | undefined;
+let toggleRightFromShortcut: (() => void) | undefined;
 let appBootstrapSnapshot: AppBootstrapSnapshot;
 let importCounter = 0;
 let browserRuntimeEnabled = false;
@@ -88,7 +96,10 @@ const registerAppMocks = () => {
   }));
 
   mock.module('./hooks/useGlobalShortcuts', () => ({
-    useGlobalShortcuts: (onToggleLeft?: () => void) => { toggleLeftFromShortcut = onToggleLeft; },
+    useGlobalShortcuts: (onToggleLeft?: () => void, onToggleRight?: () => void) => {
+      toggleLeftFromShortcut = onToggleLeft;
+      toggleRightFromShortcut = onToggleRight;
+    },
   }));
 
   mock.module('./stores/useAppStore', () => ({
@@ -137,13 +148,15 @@ const registerAppMocks = () => {
     },
   }));
 
-  mock.module('./components/settings/SettingsModal', () => ({
-    default: () => null,
-  }));
+  mock.module('./composition/settings/ServerSettingsModal', () => {
+    modalImports.push('settings');
+    return { default: () => <div data-testid="mock-settings" /> };
+  });
 
-  mock.module('./components/modals/CodeFileViewerModal', () => ({
-    default: () => null,
-  }));
+  mock.module('./components/modals/CodeFileViewerModal', () => {
+    modalImports.push('viewer');
+    return { default: () => <div data-testid="mock-viewer" /> };
+  });
 
   mock.module('./components/modals/ReleaseNotesModal', () => ({
     default: ({ enabled }: { enabled: boolean }) =>
@@ -151,11 +164,19 @@ const registerAppMocks = () => {
   }));
 
   mock.module('./components/updates/AppUpdateController', () => ({
-    default: () => null,
+    default: ({ enabled }: { enabled: boolean }) =>
+      enabled ? <div data-testid="mock-update-controller" /> : null,
   }));
 };
 
-const loadApp = async () => {
+const frenchLabels = {
+  'startup.loading': 'Démarrage de Macro…',
+  'common.resizeLeftPanel': 'Redimensionner le panneau gauche',
+  'common.resizeRightPanel': 'Redimensionner le panneau droit',
+};
+
+const loadApp = async (translations: Record<string, string> = {}) => {
+  installReactI18nextMock(createTranslationMock(translations));
   registerAppMocks();
   importCounter += 1;
   return import(`./App.tsx?test=${importCounter}`);
@@ -166,6 +187,7 @@ describe('App layout containment', () => {
   let root: Root | null = null;
 
   beforeEach(() => {
+    modalImports.length = 0;
     browserRuntimeEnabled = false;
     restartBootstrapMock.mockClear();
     retryArchitectLibraryMock.mockClear();
@@ -174,6 +196,8 @@ describe('App layout containment', () => {
       hydrateArchivedConversationIds: hydrateArchivedConversationIdsMock,
     });
     appState = {
+      settingsOpen: false,
+      closeSettings: () => { appState.settingsOpen = false; },
       mode: 'Chat',
       selectedTaskId: null,
       isLeftPanelOpen: true,
@@ -209,11 +233,81 @@ describe('App layout containment', () => {
     }
 
     root = null;
+    useCodeFileStore.getState().closeFileViewer();
     openWorkflowRun030(null);
     container?.remove();
     container = null;
     useConversationArchiveStore.setState({ hydrateArchivedConversationIds });
     mock.restore();
+  });
+
+  it('loads each modal module only on first open while update controllers stay active', async () => {
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => { root?.render(<App />); });
+
+    expect(modalImports).toEqual([]);
+    const controller = container.querySelector('[data-testid="mock-update-controller"]');
+    const notes = container.querySelector('[data-testid="mock-release-notes"]');
+    expect(controller).not.toBeNull();
+    expect(notes).not.toBeNull();
+
+    appState.settingsOpen = true;
+    await act(async () => { root?.render(<App />); });
+    expect(modalImports).toEqual(['settings']);
+    expect(container.querySelector('[data-testid="mock-settings"]')).not.toBeNull();
+
+    appState.settingsOpen = false;
+    await act(async () => {
+      root?.render(<App />);
+      useCodeFileStore.getState().openFileViewer('example.ts', '');
+    });
+    expect(modalImports).toEqual(['settings', 'viewer']);
+    expect(container.querySelector('[data-testid="mock-settings"]')).toBeNull();
+    expect(container.querySelector('[data-testid="mock-viewer"]')).not.toBeNull();
+    await act(async () => { useCodeFileStore.getState().closeFileViewer(); });
+    expect(container.querySelector('[data-testid="mock-viewer"]')).toBeNull();
+    expect(container.querySelector('[data-testid="mock-update-controller"]')).toBe(controller);
+    expect(container.querySelector('[data-testid="mock-release-notes"]')).toBe(notes);
+  });
+
+  it('keeps the workspace mounted when settings fail, close, reopen and retry', async () => {
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container, { onCaughtError: () => undefined });
+    const render = async () => act(async () => { root?.render(<App />); });
+    await render();
+    const center = container.querySelector('[data-testid="panel-center"]');
+    expect(center).not.toBeNull();
+
+    const load = spyOn(modalLoaders, 'settings')
+      .mockRejectedValueOnce(new Error('Settings chunk unavailable'))
+      .mockRejectedValueOnce(new Error('Settings chunk still unavailable'));
+    const click = async (label: string) => {
+      const button = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+        .find(element => element.textContent === label);
+      expect(button).toBeDefined();
+      await act(async () => { button?.click(); });
+    };
+
+    appState.settingsOpen = true;
+    await render();
+    expect(container.querySelector('[data-testid="panel-center"]')).toBe(center);
+    await click('Close');
+    expect(appState.settingsOpen).toBe(false);
+    await render();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+    appState.settingsOpen = true;
+    await render();
+    expect(load).toHaveBeenCalledTimes(2);
+    await click('Retry');
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(container.querySelector('[data-testid="mock-settings"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="panel-center"]')).toBe(center);
   });
 
   it('renders the app shell and primary wrappers with overflow confinement classes', async () => {
@@ -278,6 +372,7 @@ describe('App layout containment', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
+    expect(container.querySelector('[role="status"]')).toBeNull();
     expect(container.querySelector('[data-testid="mock-header"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="mock-release-notes"]')).toBeNull();
@@ -358,6 +453,20 @@ describe('App layout containment', () => {
     expect(container.querySelectorAll('[role="separator"]')).toHaveLength(2);
   });
 
+  it('localizes both keyboard-accessible panel resizers in French', async () => {
+    const { default: App } = await loadApp(frenchLabels);
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => { root?.render(<App />); });
+
+    const handles = container.querySelectorAll('[role="separator"][tabindex="0"]');
+    expect(Array.from(handles, handle => handle.getAttribute('aria-label'))).toEqual([
+      frenchLabels['common.resizeLeftPanel'],
+      frenchLabels['common.resizeRightPanel'],
+    ]);
+  });
+
   it('renders the Architect project navigator with both panel resizers', async () => {
     appState.mode = 'Architect';
     appState.leftPanelWidth = 600;
@@ -375,8 +484,47 @@ describe('App layout containment', () => {
     expect(container.querySelector('[data-testid="panel-left"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="panel-center"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="panel-right"]')).not.toBeNull();
-    expect(container.querySelectorAll('[role="separator"]')).toHaveLength(2);
+    const handles = container.querySelectorAll('[role="separator"][tabindex="0"]');
+    expect(Array.from(handles, handle => handle.getAttribute('aria-label'))).toEqual([
+      'Resize left panel',
+      'Resize right panel',
+    ]);
     expect(container.querySelector('[data-testid="panel-left"]')?.parentElement?.style.width).toBe('340px');
+  });
+
+  it('temporarily caps the Operate graph at half the window width', async () => {
+    const originalWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    appState.mode = 'Implement';
+    appState.rightPanelWidth = 600;
+    appState.setRightPanelWidth = mock();
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    openWorkflowRun030({ scope: inspectionFixture030().state.scope });
+    setOperateGraphOpen(true);
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 700 });
+      await act(async () => { root?.render(<App />); });
+      expect(container.querySelector<HTMLElement>('[data-tour-id="right-panel"]')?.style.width).toBe('350px');
+      const handle = container.querySelector('[role="separator"]');
+      if (!handle) throw new Error('Missing graph resize handle');
+      await act(async () => {
+        handle.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
+        );
+      });
+      expect(appState.setRightPanelWidth).not.toHaveBeenCalled();
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1500 });
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(container.querySelector<HTMLElement>('[data-tour-id="right-panel"]')?.style.width).toBe('600px');
+      expect(appState.setRightPanelWidth).not.toHaveBeenCalled();
+    } finally {
+      if (originalWidth) Object.defineProperty(window, 'innerWidth', originalWidth);
+      else Reflect.deleteProperty(window, 'innerWidth');
+    }
   });
 
   it('reserves the Architect conversation during drags and restores the navigator after a resize', async () => {
@@ -419,6 +567,62 @@ describe('App layout containment', () => {
       expect(container.querySelector<HTMLElement>('[data-tour-id="left-panel"]')?.style.width).toBe('420px');
       expect(container.querySelector<HTMLElement>('[data-tour-id="right-panel"]')?.style.width).toBe('600px');
       expect(appState.setLeftPanelOpen).not.toHaveBeenCalled();
+    } finally {
+      if (originalWidth) Object.defineProperty(window, 'innerWidth', originalWidth);
+      else Reflect.deleteProperty(window, 'innerWidth');
+    }
+  });
+
+  it('ignores the right panel shortcut in a two-pane Chat view', async () => {
+    const originalWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    appState.isRightPanelOpen = false;
+    appState.setLeftPanelOpen = mock();
+    appState.setRightPanelOpen = mock();
+    const { default: App } = await loadApp();
+    const views = await import('./composition/workspaceViews');
+    const resolve = views.resolveWorkspaceView;
+    spyOn(views, 'resolveWorkspaceView').mockImplementation((session) => {
+      const view = resolve(session);
+      return view && { ...view, panels: { left: view.panels.left, center: view.panels.center } };
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 900 });
+      await act(async () => { root?.render(<App />); });
+      expect(container.querySelector('[data-tour-id="left-panel"]')).not.toBeNull();
+      expect(toggleRightFromShortcut).toBeDefined();
+      await act(async () => { toggleRightFromShortcut?.(); });
+      expect(appState.setLeftPanelOpen).not.toHaveBeenCalled();
+      expect(appState.setRightPanelOpen).not.toHaveBeenCalled();
+    } finally {
+      if (originalWidth) Object.defineProperty(window, 'innerWidth', originalWidth);
+      else Reflect.deleteProperty(window, 'innerWidth');
+    }
+  });
+
+  it('collapses the Chat navigator on the right panel shortcut and restores it when widened', async () => {
+    const originalWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    appState.isRightPanelOpen = false;
+    appState.setLeftPanelOpen = (open) => { appState.isLeftPanelOpen = open; };
+    appState.setRightPanelOpen = (open) => { appState.isRightPanelOpen = open; };
+    const { default: App } = await loadApp();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 900 });
+      await act(async () => { root?.render(<App />); });
+      await act(async () => { toggleRightFromShortcut?.(); root?.render(<App />); });
+      expect(container.querySelector('[data-tour-id="left-panel"]')).toBeNull();
+      expect(container.querySelector('[data-tour-id="right-panel"]')).not.toBeNull();
+      await act(async () => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+        window.dispatchEvent(new Event('resize'));
+      });
+      expect(container.querySelector('[data-tour-id="left-panel"]')).not.toBeNull();
+      expect(container.querySelector('[data-tour-id="right-panel"]')).not.toBeNull();
     } finally {
       if (originalWidth) Object.defineProperty(window, 'innerWidth', originalWidth);
       else Reflect.deleteProperty(window, 'innerWidth');
@@ -535,7 +739,7 @@ describe('App layout containment', () => {
       critical: false,
       ready: false,
     };
-    const { default: App } = await loadApp();
+    const { default: App } = await loadApp(frenchLabels);
 
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -546,6 +750,7 @@ describe('App layout containment', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(frenchLabels['startup.loading']);
     expect(container.querySelector('.macro-app-shell')).toBeNull();
     expect(container.querySelector('[data-testid="mock-release-notes"]')).toBeNull();
     expect(container.querySelectorAll('[data-testid="mock-skeleton"]').length).toBeGreaterThan(0);
@@ -595,6 +800,7 @@ describe('App layout containment', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
+    expect(container.querySelector('[role="status"]')).toBeNull();
     expect(container.textContent).toContain('Macro could not finish booting.');
     expect(container.textContent).toContain(
       'Macro could not initialize its local data. You can retry safely.'

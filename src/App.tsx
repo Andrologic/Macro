@@ -4,6 +4,8 @@ import { isTauri as isNativeWebView } from '@tauri-apps/api/core';
 import { createLifecycleScope, type LifecycleScope } from './services/lifecycleScope';
 import React, { useEffect, useRef, Suspense, lazy, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { modalLoaders } from "./components/modals/modalLoaders";
+import { LazyModal } from "./components/modals/LazyModal";
 import { Header } from "./components/layout/Header";
 import { useWindowRestoration } from "./hooks/useWindowRestoration";
 import { useUiZoom } from "./hooks/useUiZoom";
@@ -16,6 +18,7 @@ import { Button } from "./components/ui/Button";
 import { Dialog } from "./components/ui/Dialog";
 import { McpFormHostView } from "./components/mcp/McpFormHost";
 import { notify } from "./components/ui/toastService";
+import { useCodeFileStore } from "./stores/useCodeFileStore";
 import { useAppStore } from "./stores/useAppStore";
 import { useArchitectLaunchStore } from "./stores/useArchitectLaunchStore";
 import { useArchitectLibraryStore } from "./stores/useArchitectLibraryStore";
@@ -44,11 +47,6 @@ import { BROWSER_RUNTIME_SESSION_REPLACED_EVENT } from "./services/browserRuntim
 // =============================================================================
 // These modals are not needed immediately on startup and can be loaded on-demand
 
-const ArchitectLaunchDialog = lazy(() => import("./components/operate/ArchitectLaunchDialog"));
-const SettingsModal = lazy(() => import("./composition/settings/ServerSettingsModal"));
-const CodeFileViewerModal = lazy(
-  () => import("./components/modals/CodeFileViewerModal"),
-);
 const ReleaseNotesModal = lazy(
   () => import("./components/modals/ReleaseNotesModal"),
 );
@@ -73,6 +71,25 @@ const ConnectAttentionNotifications = lazy(() =>
   ),
 );
 
+const OnDemandModals = () => {
+  const { t } = useTranslation();
+  const settingsOpen = useAppStore((state) => state.settingsOpen);
+  const viewerOpen = useCodeFileStore((state) => state.isOpen);
+
+  return (
+    <>
+      {settingsOpen && (
+        <LazyModal load={modalLoaders.settings} modalProps={{}} title={t("settings.title", "Settings")}
+          onClose={() => useAppStore.getState().closeSettings()} />
+      )}
+      {viewerOpen && (
+        <LazyModal load={modalLoaders.codeFileViewer} modalProps={{}} title={t("codeViewer.title", "Code file")}
+          onClose={() => useCodeFileStore.getState().closeFileViewer()} />
+      )}
+    </>
+  );
+};
+
 const INITIAL_BOOTSTRAP_SNAPSHOT: AppBootstrapSnapshot = {
   phase: "idle",
   critical: false,
@@ -85,9 +102,10 @@ const INITIAL_BOOTSTRAP_SNAPSHOT: AppBootstrapSnapshot = {
   startupError: null,
 };
 
-const StartupScreen: React.FC = () => (
+const StartupScreen: React.FC<{ label: string }> = ({ label }) => (
   <div className="flex h-full w-full min-h-0 min-w-0 items-center justify-center bg-background">
-    <div className="flex flex-col items-center gap-4">
+    <div role="status" className="flex flex-col items-center gap-4">
+      <span className="sr-only">{label}</span>
       <Skeleton className="h-12 w-12 rounded-full" />
       <Skeleton className="h-4 w-32" />
     </div>
@@ -160,6 +178,7 @@ const StartupErrorScreen: React.FC<{
 // =============================================================================
 
 function WorkspaceLayout() {
+  const { t } = useTranslation();
   const [
     leftPanelOpen,
     panelOpen,
@@ -203,10 +222,10 @@ function WorkspaceLayout() {
   const architectVersionNumber = useArchitectLibraryStore(state => state.versionNumber);
   const showCompactVersion = architect && architectVersionNumber !== null;
   // Stop a drag at the available space instead of removing the handle mid-drag.
-  const panelLimit = (oppositeWidth: number) => !architect ? Infinity
-    : oppositeWidth ? viewportWidth - CENTER_PANEL_RESERVE - oppositeWidth : Math.floor(viewportWidth / 2);
-  const leftLimit = panelLimit(isRightOpen && hasRightPanel ? rightPanelWidth : 0);
-  const rightLimit = panelLimit(isLeftOpen ? activeLeftPanelWidth : 0);
+  const panelLimit = (oppositeWidth: number) => oppositeWidth
+    ? viewportWidth - CENTER_PANEL_RESERVE - oppositeWidth : Math.floor(viewportWidth / 2);
+  const leftLimit = architect ? panelLimit(isRightOpen && hasRightPanel ? rightPanelWidth : 0) : Infinity;
+  const rightLimit = graphLayout ? panelLimit(isLeftOpen ? activeLeftPanelWidth : 0) : Infinity;
   const visibleLeftWidth = Math.min(activeLeftPanelWidth, leftLimit);
   const visibleRightWidth = Math.min(rightPanelWidth, rightLimit);
 
@@ -287,9 +306,8 @@ function WorkspaceLayout() {
     }
   }, [operating, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
 
-  useGlobalShortcuts(handleToggleLeft);
-
-  const handleToggleRight = () => {
+  const handleToggleRight = React.useCallback(() => {
+    if (!hasRightPanel) return;
     const nextState = !isRightOpen;
     setRightOpen(nextState);
     autoCollapseRef.current.right = false; // Manually toggled, clear memory
@@ -299,7 +317,9 @@ function WorkspaceLayout() {
       autoCollapseRef.current.left = true;
       setLeftOpen(false);
     }
-  };
+  }, [graphLayout, dualPanelWidth, hasRightPanel, isLeftOpen, isRightOpen, setLeftOpen, setRightOpen]);
+
+  useGlobalShortcuts(handleToggleLeft, handleToggleRight);
 
   return (
     <>
@@ -322,9 +342,12 @@ function WorkspaceLayout() {
               <ModeRouter panel="left" />
             </div>
             <PanelResizer
-              onResize={(delta) => resizeActiveLeftPanel(Math.min(leftLimit, visibleLeftWidth + delta))}
+              onResize={(delta) => {
+                const width = Math.min(leftLimit, visibleLeftWidth + delta);
+                if (width !== visibleLeftWidth) resizeActiveLeftPanel(width);
+              }}
               className="hidden sm:flex"
-              ariaLabel="Resize left panel"
+              ariaLabel={t("common.resizeLeftPanel", "Resize left panel")}
             />
           </>
         )}
@@ -336,9 +359,12 @@ function WorkspaceLayout() {
         {hasRightPanel && (isRightOpen || showCompactVersion) && (
           <>
             {isRightOpen && <PanelResizer
-              onResize={(delta) => setRightPanelWidth(Math.min(rightLimit, visibleRightWidth - delta))}
+              onResize={(delta) => {
+                const width = Math.min(rightLimit, visibleRightWidth - delta);
+                if (width !== visibleRightWidth) setRightPanelWidth(width);
+              }}
               className="hidden sm:flex"
-              ariaLabel="Resize right panel"
+              ariaLabel={t("common.resizeRightPanel", "Resize right panel")}
             />}
             <div
               className={`h-full min-h-0 shrink-0 overflow-hidden ${
@@ -619,7 +645,7 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       );
     }
 
-    return <StartupScreen />;
+    return <StartupScreen label={t("startup.loading", "Starting Macro…")} />;
   }
 
   return (
@@ -635,14 +661,14 @@ const App: React.FC<{ application?: LifecycleScope }> = ({ application }) => {
       </ConnectedWorkspace>
 
       {/* Keep the current workspace visible until the manual launch succeeds. */}
-      {launch && <Suspense fallback={null}>
-        <ArchitectLaunchDialog key={JSON.stringify(launch.version ?? null)} initialVersion={launch.version} />
-      </Suspense>}
+      {launch && (
+        <LazyModal key={JSON.stringify(launch.version ?? null)} load={modalLoaders.architectLaunch}
+          modalProps={{ initialVersion: launch.version }} title={t("agsdl.launch.title", { ns: "agsdl" })}
+          onClose={() => useArchitectLaunchStore.getState().close()} />
+      )}
 
-      {/* Modals - Lazy Loaded with Suspense */}
+      <OnDemandModals />
       <Suspense fallback={null}>
-        <SettingsModal />
-        <CodeFileViewerModal />
         <AppUpdateController enabled={initStatus.ready} />
         <ReleaseNotesModal enabled={initStatus.ready} />
       </Suspense>

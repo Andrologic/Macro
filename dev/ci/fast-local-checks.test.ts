@@ -38,6 +38,28 @@ describe('fast local check selection', () => {
     })).toEqual(['src/a.test.ts', 'src/feature.test.tsx']);
   });
 
+  test('keeps existing siblings and importers of a deleted source', () => {
+    const files = new Set(['src/terminalSearch.test.ts', 'src/panel.test.tsx']);
+    expect(selectRelatedTestFiles({
+      changedPaths: ['src/terminalSearch.ts', 'src/terminalSearch.test.tsx'],
+      testFiles: [...files, 'src/terminalSearch.test.tsx'],
+      exists: (path) => files.has(path),
+      readFile: (path) => {
+        expect(files.has(path)).toBe(true);
+        return path === 'src/panel.test.tsx' ? "import './terminalSearch';" : '';
+      },
+    })).toEqual(['src/panel.test.tsx', 'src/terminalSearch.test.ts']);
+  });
+
+  test('selects tests for both paths of a renamed source', () => {
+    const plan = planFastLocalChecks(['src/old.ts', 'src/new.ts'], {
+      testFiles: ['src/old.test.ts', 'src/new.test.ts'],
+      exists: (path) => path !== 'src/old.ts',
+    });
+    expect(plan.lintFiles).toEqual(['src/new.ts']);
+    expect(plan.testFiles).toEqual(['src/new.test.ts', 'src/old.test.ts']);
+  });
+
   test('matches index modules imported through their directory', () => {
     expect(selectRelatedTestFiles({
       changedPaths: ['src/domain/index.ts'],

@@ -781,6 +781,10 @@ const applyCopilotStatusPatch = (
   };
 };
 
+type ModelScanResult =
+  | { status: 'success' | 'cancelled'; models: AIModel[] }
+  | { status: 'error'; message: string; fallback?: AIModel[] };
+
 interface ProviderStore {
   // State
   providerConfigs: ProviderConfig[];
@@ -809,6 +813,7 @@ interface ProviderStore {
   fetchModelsForProvider: (providerId: string) => Promise<AIModel[]>;
   loadProviderModels: (providerId: string, lifecycle?: LifecycleContext) => Promise<AIModel[]>;
   scanModelsForProvider: (providerId: string, lifecycle?: LifecycleContext) => Promise<AIModel[]>;
+  scanModelsForProviderWithResult: (providerId: string, lifecycle?: LifecycleContext) => Promise<ModelScanResult>;
   refreshModelPickerCatalog: () => Promise<void>;
   refreshModelsForProviderIfNeeded: (
     providerId: string,
@@ -1490,9 +1495,21 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
     return modelsByProvider[providerId] || [];
   },
 
-  scanModelsForProvider: async (providerId: string, lifecycle?: LifecycleContext) => {
+  scanModelsForProvider: async (providerId, lifecycle) => {
+    // Background callers rely on cached endpoint models and linked sync rejections.
+    const result = await get().scanModelsForProviderWithResult(providerId, lifecycle);
+    if (result.status !== 'error') return result.models;
+    if (result.fallback) return result.fallback;
+    throw new Error(result.message);
+  },
+
+  scanModelsForProviderWithResult: async (providerId, lifecycle): Promise<ModelScanResult> => {
+    const cancelled = (): ModelScanResult => ({
+      status: 'cancelled',
+      models: get().modelsByProvider[providerId] || [],
+    });
     lifecycle?.assertActive();
-    if (isProviderTransportUnavailable(providerId)) return get().modelsByProvider[providerId] || [];
+    if (isProviderTransportUnavailable(providerId)) return cancelled();
     const scanGeneration = providerModelScanGenerationById.get(providerId) ?? 0;
     const preferenceVersion = providerModelPreferenceVersionById.get(providerId) ?? 0;
     const isCurrentScan = () =>
@@ -1503,7 +1520,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
     const config = providerConfigs.find((c) => c.id === providerId);
 
     if (!config) {
-      return modelsByProvider[providerId] || [];
+      return cancelled();
     }
 
     const beginScan = () => {
@@ -1533,7 +1550,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
           : providerHasAuthSession(config);
 
       if (!hasLinkedSession) {
-        return modelsByProvider[providerId] || [];
+        return cancelled();
       }
 
       const finishLoading = beginScan();
@@ -1551,14 +1568,14 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
           : [];
         lifecycle?.assertActive();
         if (!updated || !isCurrentScan()) {
-          return get().modelsByProvider[providerId] || [];
+          return cancelled();
         }
         if (config.providerType === 'chatgpt' && tauriIpc.isTauriAvailable()) {
           // Include configured manual models and preference overlays in both a
           // fresh discovery and a verified fallback, using the same read contract.
           updated = await ipcListProviderModels(providerId);
           lifecycle?.assertActive();
-          if (!isCurrentScan()) return get().modelsByProvider[providerId] || [];
+          if (!isCurrentScan()) return cancelled();
         }
         let normalized = enrichModelsWithCatalogContextLimits(
           updated.map((model) => normalizeDbModel(model, config.providerType)),
@@ -1585,7 +1602,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
             });
             lifecycle?.assertActive();
             if (!persisted || !isCurrentScan()) {
-              return get().modelsByProvider[providerId] || [];
+              return cancelled();
             }
             normalized = enrichModelsWithCatalogContextLimits(
               persisted.map((model) => normalizeDbModel(model, config.providerType)),
@@ -1625,7 +1642,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
         }));
         await get().refreshLoadedModelContextCatalog(providerId, lifecycle);
         lifecycle?.assertActive();
-        if (!isCurrentScan()) return get().modelsByProvider[providerId] || [];
+        if (!isCurrentScan()) return cancelled();
 
         const { selectedProviderId, selectedModelId } = get();
         if (selectedProviderId === providerId && selectedModelId) {
@@ -1645,11 +1662,11 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
           }
         }
 
-        return normalized;
+        return { status: 'success', models: normalized };
       } catch (error) {
         lifecycle?.assertActive();
         if (!isCurrentScan()) {
-          return get().modelsByProvider[providerId] || [];
+          return cancelled();
         }
         if (tauriIpc.isTauriAvailable()) {
           try {
@@ -1661,14 +1678,14 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
           }
         }
 
-        if (!isCurrentScan()) return get().modelsByProvider[providerId] || [];
+        if (!isCurrentScan()) return cancelled();
 
         if (config.providerType === 'chatgpt') {
           // Reconcile the selectable catalog with the native provenance check.
           // Stored rows and preferences remain intact for a later successful retry.
           await get().loadProviderModels(providerId, lifecycle);
           lifecycle?.assertActive();
-          if (!isCurrentScan()) return get().modelsByProvider[providerId] || [];
+          if (!isCurrentScan()) return cancelled();
         }
         const providerLabel = config.providerType === 'copilot' ? 'GitHub Copilot' : 'ChatGPT';
         const message = getErrorMessage(error, `Failed to sync ${providerLabel} models`);
@@ -1680,20 +1697,27 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
           }),
           lastError: message,
         }));
-        throw new Error(message);
+        return { status: 'error', message };
       } finally {
         finishLoading();
       }
     }
 
     const requiresApiKey = !config.isLocal;
-    const apiKey = requiresApiKey ? await resolveProviderApiKey(providerId) : undefined;
+    let apiKey: string | undefined;
+    try {
+      if (requiresApiKey) apiKey = await resolveProviderApiKey(providerId);
+    } catch (error) {
+      lifecycle?.assertActive();
+      if (!isCurrentScan()) return cancelled();
+      return { status: 'error', message: getErrorMessage(error, 'Failed to access provider API key') };
+    }
     lifecycle?.assertActive();
     if (!isCurrentScan()) {
-      return get().modelsByProvider[providerId] || [];
+      return cancelled();
     }
     if (requiresApiKey && !apiKey) {
-      return modelsByProvider[providerId] || [];
+      return cancelled();
     }
 
     const finishLoading = beginScan();
@@ -1701,7 +1725,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
     try {
       const { probeModelsEndpoint } = await import('../services/providerApi');
       lifecycle?.assertActive();
-      if (!isCurrentScan()) return get().modelsByProvider[providerId] || [];
+      if (!isCurrentScan()) return cancelled();
       const result = await probeModelsEndpoint({
         baseUrl: config.baseUrl,
         apiKey,
@@ -1711,7 +1735,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
       lifecycle?.assertActive();
 
       if (!isCurrentScan()) {
-        return get().modelsByProvider[providerId] || [];
+        return cancelled();
       }
 
       if (!result.success) {
@@ -1725,7 +1749,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
           lastError: result.message,
         }));
 
-        return modelsByProvider[providerId] || [];
+        return { status: 'error', message: result.message, fallback: modelsByProvider[providerId] || [] };
       }
 
       if (tauriIpc.isTauriAvailable()) {
@@ -1786,7 +1810,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
         lifecycle?.assertActive();
 
         if (!updated || !isCurrentScan()) {
-          return get().modelsByProvider[providerId] || [];
+          return cancelled();
         }
 
         const normalized = enrichModelsWithCatalogContextLimits(
@@ -1827,7 +1851,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
         }));
         await get().refreshLoadedModelContextCatalog(providerId, lifecycle);
         lifecycle?.assertActive();
-        if (!isCurrentScan()) return get().modelsByProvider[providerId] || [];
+        if (!isCurrentScan()) return cancelled();
 
         const { selectedProviderId, selectedModelId } = get();
         if (selectedProviderId === providerId && selectedModelId) {
@@ -1847,7 +1871,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
           }
         }
 
-        return normalized;
+        return { status: 'success', models: normalized };
       }
 
       void refreshModelContextCatalog();
@@ -1897,7 +1921,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
       });
 
       if (!isCurrentScan()) {
-        return get().modelsByProvider[providerId] || [];
+        return cancelled();
       }
 
       set((state) => ({
@@ -1909,13 +1933,13 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
       }));
       await get().refreshLoadedModelContextCatalog(providerId, lifecycle);
       lifecycle?.assertActive();
-      if (!isCurrentScan()) return get().modelsByProvider[providerId] || [];
+      if (!isCurrentScan()) return cancelled();
 
-      return models;
+      return { status: 'success', models };
     } catch (error) {
       lifecycle?.assertActive();
       if (!isCurrentScan()) {
-        return get().modelsByProvider[providerId] || [];
+        return cancelled();
       }
       const message = error instanceof Error ? error.message : 'Failed to scan models';
       set((state) => ({
@@ -1926,7 +1950,7 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
         }),
         lastError: message,
       }));
-      return modelsByProvider[providerId] || [];
+      return { status: 'error', message, fallback: modelsByProvider[providerId] || [] };
     } finally {
       finishLoading();
     }
@@ -1979,10 +2003,11 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
           isEnabled: enabled,
         }));
         const modelsByProvider = { ...state.modelsByProvider, [providerId]: updatedModels };
-        const selectedModelId = enabled ? getFirstEnabledModelId(updatedModels) : null;
+        const selectedStillEnabled = enabled && updatedModels.some((model) => model.id === state.selectedModelId);
+        const selectedModelId = getFirstEnabledModelId(updatedModels);
         return {
           modelsByProvider,
-          ...(state.selectedProviderId === providerId ? {
+          ...(state.selectedProviderId === providerId && !selectedStillEnabled ? {
             selectedModelId,
             selectedReasoningEffort: resolveSelectedReasoningEffort({
               providerId,

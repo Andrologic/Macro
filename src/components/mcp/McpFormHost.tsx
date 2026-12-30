@@ -105,7 +105,7 @@ function FormControl({ field, value, error, onChange, idPrefix }: {
             : field.format === 'email' ? 'email' : field.format === 'uri' ? 'url'
               : field.format === 'date' ? 'date' : 'text'}
           step={field.kind === 'integer' ? '1' : field.kind === 'number' ? 'any' : undefined}
-          min={field.minimum} max={field.maximum} maxLength={field.maxLength}
+          min={field.minimum} max={field.maximum}
           value={typeof value === 'string' ? value : ''}
           onChange={(event) => onChange(event.target.value)}
           autoComplete="off" spellCheck={false}

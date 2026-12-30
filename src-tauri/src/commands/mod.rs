@@ -91,11 +91,10 @@ pub async fn db_retry_initialize(
     app: tauri::AppHandle,
     pool: State<'_, DbPool>,
 ) -> CommandResult<DbInitializationStatusDto> {
-    if matches!(pool.current(), DbInitializationState::Ready(_)) {
+    if !pool.begin_retry().await? {
         return db_get_initialization_status(pool).await;
     }
 
-    pool.set_initializing().await;
     match crate::db::init_db(&app).await {
         Ok(sqlite_pool) => {
             if let Err(error) = crate::ai::chatgpt::recover_auth_mutations(&sqlite_pool).await {
@@ -109,7 +108,7 @@ pub async fn db_retry_initialize(
         }
         Err(error) => {
             let message = error.to_string();
-            pool.set_failed(message.clone()).await;
+            pool.set_open_failed(message.clone()).await;
             return Err(command_error(format!(
                 "Database initialization failed: {message}"
             )));
@@ -485,6 +484,8 @@ pub struct DbPrepareConversationReplayParams {
     message_id: String,
     session_id: String,
     turn_id: String,
+    #[ts(optional)]
+    interrupted_turn_id: Option<String>,
     replay_id: String,
     content: String,
     hidden_context: Option<String>,
@@ -507,6 +508,7 @@ pub async fn db_prepare_conversation_replay(
             message_id: &params.message_id,
             session_id: &params.session_id,
             turn_id: &params.turn_id,
+            interrupted_turn_id: params.interrupted_turn_id.as_deref(),
             replay_id: &params.replay_id,
             content: &params.content,
             hidden_context: params.hidden_context,

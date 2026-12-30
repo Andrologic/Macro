@@ -71,14 +71,7 @@ describe('conversationFileAttachments', () => {
 
   it('rejects binary content after sampling and before reading the complete file', async () => {
     let fullReadStarted = false;
-    const binarySample = new Blob(['prefix\0binary']);
-    const file = {
-      name: 'disguised.txt',
-      type: 'text/plain',
-      size: 128,
-      slice: () => binarySample,
-    } as File;
-    Object.defineProperty(file, Symbol.toStringTag, { value: 'File' });
+    const file = new File(['prefix\0binary', 'a'.repeat(8192)], 'disguised.txt', { type: 'text/plain' });
     Object.defineProperty(file, 'arrayBuffer', {
       value: () => {
         fullReadStarted = true;
@@ -88,9 +81,32 @@ describe('conversationFileAttachments', () => {
 
     await expect(prepareConversationAttachments([file])).rejects.toMatchObject({ code: 'binary_content' });
     expect(fullReadStarted).toBe(false);
+    await expect(prepareConversationAttachments([new File(['a\0b'], 'tiny.txt')]))
+      .rejects.toMatchObject({ code: 'binary_content' });
   });
 
-  it('reads every complete file only after the whole batch passes sampling', async () => {
+  it.each([5, 8])('reads a %i KiB attachment only once', async (size) => {
+    const content = 'a'.repeat(size * 1024);
+    const file = new File([content], 'notes.txt');
+    const reads: number[] = [];
+    const trackReads = (blob: Blob) => {
+      const read = blob.arrayBuffer.bind(blob);
+      blob.arrayBuffer = () => {
+        reads.push(blob.size);
+        return read();
+      };
+      return blob;
+    };
+    trackReads(file);
+    const slice = file.slice.bind(file);
+    file.slice = (...args) => trackReads(slice(...args));
+
+    const [attachment] = await prepareConversationAttachments([file]);
+    expect(attachment?.content).toBe(content);
+    expect(reads).toEqual([file.size]);
+  });
+
+  it('preserves file order and content when reusing complete samples', async () => {
     const prepared = await prepareConversationAttachments([
       new File(['# Notes\nMacro'], 'notes.md', { type: 'text/markdown' }),
       new File(['export const ok = true;'], 'sample.ts', { type: 'text/typescript' }),

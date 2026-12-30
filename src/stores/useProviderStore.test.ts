@@ -692,15 +692,26 @@ describe('useProviderStore secret resolution', () => {
     });
   }
 
+  it('reports an endpoint failure even when cached models are available', async () => {
+    const store = await setupModelPreferences();
+    const cached = store.getState().modelsByProvider['provider-openai'];
+    probeModelsEndpointMock.mockResolvedValueOnce({
+      success: false, status: 'unreachable', source: 'models_endpoint', message: 'Unavailable', models: [],
+    });
+    const result = await store.getState().scanModelsForProviderWithResult('provider-openai');
+    expect(result).toEqual({ status: 'error', message: 'Unavailable', fallback: cached });
+    expect(store.getState().modelsByProvider['provider-openai']).toBe(cached);
+  });
+
   it('discards a scan response started before a preference commit', async () => {
     const store = await setupModelPreferences();
     const probe = deferred<Awaited<ReturnType<typeof probeModelsEndpointMock>>>();
     probeModelsEndpointMock.mockImplementationOnce(() => probe.promise);
-    const scan = store.getState().scanModelsForProvider('provider-openai');
+    const scan = store.getState().scanModelsForProviderWithResult('provider-openai');
     await flushAsyncWork();
     await store.getState().setProviderModelEnabled('provider-openai', 'model-a', false);
     probe.resolve({ success: true, status: 'reachable', source: 'models_endpoint', message: '', models: [] });
-    await scan;
+    expect((await scan).status).toBe('cancelled');
     expect(upsertProviderModelsMock).not.toHaveBeenCalled();
     expect(store.getState().providerReachabilityById['provider-openai']?.status).not.toBe('checking');
     expect(store.getState().connectionStatus['provider-openai']).not.toBe('checking');
@@ -811,6 +822,31 @@ describe('useProviderStore secret resolution', () => {
     expect(store.getState().modelsByProvider['provider-openai'].map((m: { isEnabled: boolean }) => m.isEnabled))
       .toEqual([true, false]);
     expect(store.getState().selectedModelId).toBe('model-a');
+  });
+
+  it('keeps the selected model when enabling all models restores an earlier model', async () => {
+    const store = await setupModelPreferences();
+    await store.getState().setProviderModelEnabled('provider-openai', 'model-a', false);
+    expect(store.getState().selectedModelId).toBe('model-b');
+
+    await store.getState().setAllProviderModelsEnabled('provider-openai', true);
+    expect(store.getState().modelsByProvider['provider-openai'][0].isEnabled).toBe(true);
+    expect(store.getState().selectedModelId).toBe('model-b');
+    expect(store.getState().selectedReasoningEffort).toBe('low');
+  });
+
+  it('keeps a model selected while enabling all models is pending', async () => {
+    const store = await setupModelPreferences();
+    const write = deferred<void>();
+    setAllProviderModelsEnabledMock.mockImplementationOnce(() => write.promise);
+    const mutation = store.getState().setAllProviderModelsEnabled('provider-openai', true);
+    await flushAsyncWork();
+    expect(setAllProviderModelsEnabledMock).toHaveBeenCalledTimes(1);
+    store.getState().selectModel('model-b');
+    write.resolve();
+    await mutation;
+    expect(store.getState().selectedModelId).toBe('model-b');
+    expect(store.getState().selectedReasoningEffort).toBe('low');
   });
 
   it('propagates a failed preference write and lets a later mutation proceed', async () => {

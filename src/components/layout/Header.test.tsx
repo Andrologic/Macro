@@ -172,6 +172,39 @@ describe('Header', () => {
     expect(html).not.toContain('macro-native-titlebar');
   });
 
+  it('dismisses the compact mode picker from the trigger and portal without switching modes', async () => {
+    const { Header } = await loadHeader();
+    const setMode = mock(() => undefined);
+    appState.setMode = setMode;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(<Header isLeftOpen isRightOpen onToggleLeft={() => undefined} onToggleRight={() => undefined} />);
+    });
+
+    const trigger = container.querySelector<HTMLButtonElement>('button[data-tour-id="mode-switcher"]')!;
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    for (const fromPortal of [false, true]) {
+      await act(async () => { trigger.click(); });
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      const options = Array.from(document.querySelectorAll<HTMLButtonElement>('body > div > button'))
+        .filter((button) => !container?.contains(button));
+      const active = options.find((button) => button.textContent === trigger.textContent)!;
+      expect(active.classList.contains('text-card-foreground')).toBe(true);
+      expect(active.classList.contains('bg-primary/10')).toBe(true);
+      const target = fromPortal ? options.find((button) => button !== active)! : trigger;
+      target.focus();
+      await act(async () => {
+        target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(active.isConnected).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    }
+    expect(setMode).not.toHaveBeenCalled();
+  });
+
   it('only exposes the Operate right-panel toggle while an execution is open', async () => {
     const { Header } = await loadHeader();
     const render = () => renderToStaticMarkup(

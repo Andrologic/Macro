@@ -297,7 +297,7 @@ const scheduleFit = (session: RuntimeSession, attempt = 0) => {
 
     try {
       session.fitAddon.fit();
-      if (session.terminal.cols > 0 && session.terminal.rows > 0) {
+      if (session.hasLiveSession && session.terminal.cols > 0 && session.terminal.rows > 0) {
         const nextSize = {
           cols: session.terminal.cols,
           rows: session.terminal.rows,
@@ -306,8 +306,8 @@ const scheduleFit = (session: RuntimeSession, attempt = 0) => {
           !session.lastReportedSize ||
           session.lastReportedSize.cols !== nextSize.cols ||
           session.lastReportedSize.rows !== nextSize.rows;
-        session.lastReportedSize = nextSize;
         if (sizeChanged) {
+          session.lastReportedSize = nextSize;
           session.handlers.onResize(nextSize.cols, nextSize.rows);
         }
       }
@@ -365,20 +365,22 @@ const updateSessionState = (
   session: RuntimeSession,
   params: TerminalRuntimeSyncParams,
   options: { syncSnapshot?: boolean } = {}
-): { themeChanged: boolean; snapshotResult: SnapshotSyncResult } => {
+): { themeChanged: boolean; becameLive: boolean; snapshotResult: SnapshotSyncResult } => {
   session.handlers = {
     onInput: params.onInput,
     onResize: params.onResize,
     onClear: params.onClear,
     onPreview: params.onPreview,
   };
+  const becameLive = params.hasLiveSession && !session.hasLiveSession;
+  if (becameLive) session.lastReportedSize = null;
   session.hasLiveSession = params.hasLiveSession;
   session.terminal.options.disableStdin = !params.hasLiveSession;
   const themeChanged = applyTerminalTheme(session, params.theme);
   const snapshotResult =
     options.syncSnapshot === false ? 'none' : syncSnapshot(session, params.snapshot);
   session.lastTouchedAt = Date.now();
-  return { themeChanged, snapshotResult };
+  return { themeChanged, becameLive, snapshotResult };
 };
 
 const ensureTerminalOpened = (session: RuntimeSession) => {
@@ -580,10 +582,10 @@ export const createTerminalRuntime = (acquire?: (renderer: TerminalLifecyclePort
       }
 
       const previousSnapshot = session.lastSnapshot;
-      const { themeChanged } = updateSessionState(session, params, { syncSnapshot: false });
+      const { themeChanged, becameLive } = updateSessionState(session, params, { syncSnapshot: false });
       const willResetSnapshot =
         params.snapshot !== previousSnapshot && !params.snapshot.startsWith(previousSnapshot);
-      if (themeChanged || willResetSnapshot) {
+      if (becameLive || themeChanged || willResetSnapshot) {
         scheduleFit(session);
       }
       syncSnapshot(session, params.snapshot);

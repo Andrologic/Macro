@@ -108,7 +108,11 @@ export default function ArchitectLibraryNavigator() {
   const toggle = (key: string, fallback: boolean) => remember({ ...expanded, [key]: !isOpen(key, fallback) });
 
   const projectList = projects.status === "ready" ? projects.value : [];
-  const blueprintsOf = (id: string) => { const read = projectBlueprints[id]; return read?.status === "ready" ? read.value : []; };
+  const readyBlueprints = (id: string) => {
+    const read = projectBlueprints[id];
+    return read?.status === "ready" ? read.value : undefined;
+  };
+  const blueprintsOf = (id: string) => readyBlueprints(id) ?? [];
   const searching = query.trim().length > 0;
   const groups = new Map<string, WorkspaceRow[]>();
   const remoteArchives = new Map<string, WorkspaceRow[]>();
@@ -122,7 +126,7 @@ export default function ArchitectLibraryNavigator() {
     const rows = group.get(key);
     if (rows) rows.push(row); else group.set(key, [row]);
   }
-  const entries = libraryEntries(projectList, blueprintsOf, query);
+  const entries = libraryEntries(projectList, readyBlueprints, query);
   const archived = archivedEntries(projectList, blueprintsOf, query);
   const loading = projects.status === "loading" || projects.status === "idle";
   // Reveal the containing project when a system opens.
@@ -304,7 +308,7 @@ export default function ArchitectLibraryNavigator() {
       </div>}
       {nothingFound && <PanelEmptyState compact icon="search" description={t("agsdl.architect.tree.noResults")} />}
       {entries.map(({ project, blueprints, matched }) => {
-        const open = matched || isOpen(`p:${project.id}`, false);
+        const open = matched || (searching && projectBlueprints[project.id]?.status !== "ready") || isOpen(`p:${project.id}`, false);
         const target: MenuTarget = { kind: "project", projectId: project.id };
         const read = projectBlueprints[project.id];
         return <section key={project.id} aria-label={project.name} className="mb-1">
@@ -318,7 +322,7 @@ export default function ArchitectLibraryNavigator() {
           </div>
           {open && <div className="ml-7 space-y-0.5 py-0.5">
             {read?.status === "error" && <LibraryReadFailure retry={() => library.refreshProjectBlueprints(project.id)} />}
-            {(!read || read.status === "loading") && <Skeleton className="mx-2 h-6" />}
+            {(!read || read.status === "idle" || read.status === "loading") && <Skeleton className="mx-2 h-6" />}
             {read?.status === "ready" && !blueprints.length && !searching && <div className="mb-2 mr-1 mt-1">
               <button type="button" className="flex min-h-8 w-full items-center gap-1.5 rounded-md border border-dashed border-border px-2 py-1 text-left text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70"
                 onClick={() => setCreation({ kind: "blueprint", projectId: project.id })}>

@@ -105,16 +105,16 @@ const getRepositoryInstructionIssueMessage = (
   );
 };
 
-const clampRatio = (value?: number): number =>
+const normalizeRatio = (value?: number): number =>
   typeof value === 'number' && Number.isFinite(value)
-    ? Math.min(Math.max(value, 0), 1)
+    ? Math.max(value, 0)
     : 0;
 
 const getPressureRatio = (
   diagnostics?: ConversationContextDiagnostics,
   compactionStatus?: ConversationCompactionStatus,
 ): number =>
-  clampRatio(
+  normalizeRatio(
     diagnostics?.usableRatio ??
       diagnostics?.ratio ??
       compactionStatus?.footprintAfter?.usableContextRatio ??
@@ -361,14 +361,14 @@ export const ContextWindowIndicator: React.FC<ContextWindowIndicatorProps> = ({
     };
   }, [pressureRatio]);
 
-  const progress = Math.round(displayedPressureRatio * 100);
+  const progressWidth = Math.min(displayedPressureRatio * 100, 100);
+  const progress = Math.round(progressWidth);
   const compactionWaveLength =
     progress > 0 ? Math.max(1, Math.min(18, progress * 0.35, progress)) : 0;
   const compactionWaveStart = -Math.max(progress - compactionWaveLength, 0);
   const compactingMaskId = `context-window-compacting-mask-${svgId}`;
   const footprint =
     effectiveDiagnostics?.footprintAfter ?? effectiveDiagnostics?.footprintBefore;
-  const progressWidth = Math.min(Math.max(displayedPressureRatio * 100, 0), 100);
   const progressClassName =
     tone.accentClassName === 'text-destructive'
       ? 'bg-destructive'

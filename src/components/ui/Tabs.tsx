@@ -108,17 +108,16 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({
     onKeyDown?.(event);
     if (event.defaultPrevented) return;
 
-    const direction =
-      event.key === 'ArrowRight' || event.key === 'ArrowDown'
-        ? 1
-        : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
-          ? -1
-          : 0;
     const tablist = event.currentTarget.closest('[role="tablist"]');
-    const tabs = tablist
-      ? Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
-      : [];
+    if (!tablist) return;
 
+    const vertical = tablist.getAttribute('aria-orientation') === 'vertical';
+    const next = vertical ? 'ArrowDown' : 'ArrowRight';
+    const previous = vertical ? 'ArrowUp' : 'ArrowLeft';
+    const direction = event.key === next ? 1 : event.key === previous ? -1 : 0;
+    if (!direction && event.key !== 'Home' && event.key !== 'End') return;
+
+    const tabs = Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
     if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
       const nextTab = event.key === 'Home' ? tabs[0] : tabs[tabs.length - 1];
@@ -127,7 +126,7 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({
       return;
     }
 
-    if (direction === 0 || tabs.length === 0) return;
+    if (tabs.length === 0) return;
     event.preventDefault();
     const currentIndex = tabs.indexOf(event.currentTarget);
     const nextIndex = (currentIndex + direction + tabs.length) % tabs.length;

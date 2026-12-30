@@ -88,13 +88,16 @@ requires the jobs selected by the classifier to succeed:
   HTTP.
 - Standalone Argentic runs on Linux in parallel with Macro.
 
-`macOS native recovery smoke` requires the recovery tests and both Argentic
-runtime partitions. Both jobs use macOS 15 ARM64 so that nextest partitions
-the same set of tests and Argentic can read local project files. The native
-reader check fails if the reader is unavailable. The two jobs share the
-remaining Argentic checks without duplicating them. The second job also runs
-recovery on the same runner, even if its Argentic partition fails. A failure
-or cancellation of either job prevents the macOS check from passing.
+`macOS native recovery smoke` requires both the recovery tests and the two
+disjoint Argentic runtime partitions (macOS 15 Intel and macOS 26 ARM64).
+The ARM64 job runs the recovery tests on the same runner after its Argentic
+partition, even if that partition fails. The Intel job runs in parallel.
+The partitions share the remaining Argentic checks without duplication. The review
+project reads local instructions through Argentic's native content reader,
+which requires ARM64 on macOS. Its test runs outside the parallel slices on
+ARM64 and also runs on Linux. The ARM64 reader check fails if native file
+access is unavailable. A failure or cancellation of either macOS job prevents
+the macOS check from passing.
 
 `Windows native check` requires all three Windows jobs. They cover generated
 contracts and headless HTTP, compilation of all native targets, and recovery

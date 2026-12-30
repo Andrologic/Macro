@@ -836,6 +836,33 @@ it('hands a confirmed producer to one native receiver and interrupts only its id
   } finally { busy = false; await h.runtime.stop(); }
 });
 
+for (const action of ['stop', 'send'] as const) {
+  it(`skips reception when ${action} interrupts the post-reconciliation refresh`, async () => {
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    const refresh = mock(() => wait);
+    const chat = desktopStorePorts.chat;
+    desktopStorePorts.chat = () => ({ ...chat(), refreshConversationMetadata: refresh });
+    const order: string[] = [];
+    const h = harness(undefined, {
+      reconcile: async () => ['chat:one'],
+      receive: async () => { order.push('receive'); return 'received'; },
+      interruptIdle: async () => {},
+      send: async () => { order.push('send'); return 'sent'; },
+    });
+    try {
+      h.acceptIdlePoll(); await h.runtime.start();
+      await until(() => refresh.mock.calls.length === 1);
+      const pending = action === 'stop' ? h.runtime.stop()
+        : h.runtime.sendConversation('chat:one', 'instance:target', { providerId: 'macro-ai', modelId: 'model' });
+      release();
+      await pending;
+      expect(order).toEqual(action === 'stop' ? [] : ['send', 'receive']);
+      expect(refresh).toHaveBeenCalledTimes(action === 'stop' ? 1 : 3);
+    } finally { release(); desktopStorePorts.chat = chat; await h.runtime.stop(); }
+  });
+}
+
 it('settles interrupted transfers once, before listening, and refreshes reopened conversations', async () => {
   const order: string[] = []; let rejectReceive: ((reason: Error) => void) | undefined;
   const refresh = mock(async () => {});
@@ -914,3 +941,29 @@ it('publishes the selected Architect graph and send revision without exporting i
     expect(h.requests.find(r => r.path.endsWith('/authorize') && r.body.request_id === input.request_id)?.body.required_permissions).toEqual(['supervise']);
   } finally { await h.runtime.stop(); }
 });
+
+for (const [failure, outcome] of [[null, null], ['transfer_aborted', 'aborted'], ['target_activation_pending', 'pending']] as const) {
+  it(`preserves the ${outcome ?? 'successful'} transfer result when metadata refresh fails`, async () => {
+    const refresh = mock(async () => { throw Error('metadata_unavailable'); });
+    const send = mock(async () => {
+      if (failure) throw Error(failure);
+      return 'target-conversation';
+    });
+    const chat = desktopStorePorts.chat;
+    desktopStorePorts.chat = () => ({ ...chat(), refreshConversationMetadata: refresh });
+    let rejectReceive: ((reason: Error) => void) | undefined;
+    const h = harness(undefined, {
+      receive: () => new Promise<string>((_resolve, reject) => { rejectReceive = reject; }),
+      interruptIdle: async () => { rejectReceive?.(Error('codec_cancelled')); },
+      send,
+    });
+    try {
+      h.acceptIdlePoll(); await h.runtime.start(); await until(() => !!rejectReceive);
+      const result = h.runtime.sendConversation('chat:one', 'instance:target', { providerId: 'macro-ai', modelId: 'model' });
+      if (outcome) await expect(result).rejects.toMatchObject({ outcome });
+      else expect(await result).toBe('target-conversation');
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally { desktopStorePorts.chat = chat; await h.runtime.stop(); }
+  });
+}

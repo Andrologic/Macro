@@ -80,13 +80,17 @@ impl CommandError {
     }
 
     pub fn code(&self) -> Option<&'static str> {
-        if self
+        let message = self
             .message
             .strip_prefix("Validation error: ")
-            .unwrap_or(&self.message)
-            .starts_with("chat_admission_")
-        {
-            return Some("CHAT_ADMISSION_REFUSED");
+            .unwrap_or(&self.message);
+        if let Some(reason) = message.strip_prefix("chat_admission_") {
+            return Some(match reason {
+                "interrupted_response" => "CHAT_ADMISSION_INTERRUPTED_RESPONSE",
+                "effect_unreconciled" => "CHAT_ADMISSION_EFFECT_UNRECONCILED",
+                "replay_changed" => "CHAT_ADMISSION_REPLAY_CHANGED",
+                _ => "CHAT_ADMISSION_REFUSED",
+            });
         }
         if let Some(error) = self.backend.as_ref() {
             return Some(error.code());
@@ -111,6 +115,23 @@ impl CommandError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interrupted_replay_preserves_actionable_admission_codes() {
+        for (reason, code) in [
+            (
+                "interrupted_response",
+                "CHAT_ADMISSION_INTERRUPTED_RESPONSE",
+            ),
+            ("effect_unreconciled", "CHAT_ADMISSION_EFFECT_UNRECONCILED"),
+            ("replay_changed", "CHAT_ADMISSION_REPLAY_CHANGED"),
+            ("busy", "CHAT_ADMISSION_REFUSED"),
+        ] {
+            let error = DbError::Validation(format!("chat_admission_{reason}"));
+            let payload = serde_json::to_value(CommandError::from(error)).unwrap();
+            assert_eq!(payload["code"], code);
+        }
+    }
 
     #[test]
     fn typed_codes_survive_message_changes_and_serialization() {

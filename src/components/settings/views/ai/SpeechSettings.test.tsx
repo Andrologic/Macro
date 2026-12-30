@@ -3,6 +3,10 @@ import { act } from 'react';
 import type React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { SpeechProviderConfig } from '../../../../types';
+import { useSpeechToTextStore } from '../../../../stores/useSpeechToTextStore';
+import { installTauriRuntimeMock, removeTauriRuntimeMock } from '../../../../test-utils/tauriRuntime';
+
+const realSpeechStore = useSpeechToTextStore;
 
 let container: HTMLDivElement;
 let root: Root | null;
@@ -10,6 +14,7 @@ let importCounter = 0;
 let transcribeMock: ReturnType<typeof mock>;
 let cancelRecorderMock: ReturnType<typeof mock>;
 let saveDuration: ReturnType<typeof mock>;
+let notifyError: ReturnType<typeof mock>;
 let updateService: ReturnType<typeof mock>;
 let failRecording: ((error: Error) => void) | undefined;
 
@@ -26,12 +31,13 @@ const provider: SpeechProviderConfig = {
   updatedAt: '2026-09-05T00:00:00.000Z',
 };
 
-const loadSpeechSettings = async ({ autoStopOnStart = false, configured = true, service = provider } = {}) => {
+const loadSpeechSettings = async ({ autoStopOnStart = false, configured = true, service = provider, realStore = false } = {}) => {
   mock.restore();
   failRecording = undefined;
   transcribeMock = mock(async () => ({ text: 'Fake transcription result' }));
   cancelRecorderMock = mock(() => undefined);
   saveDuration = mock(async (_seconds: number) => undefined);
+  notifyError = mock(() => undefined);
   updateService = mock(async () => undefined);
 
   mock.module('react-i18next', () => ({
@@ -41,7 +47,7 @@ const loadSpeechSettings = async ({ autoStopOnStart = false, configured = true, 
     }),
   }));
   mock.module('../../../../stores/useSpeechToTextStore', () => ({
-    useSpeechToTextStore: () => ({
+    useSpeechToTextStore: realStore ? realSpeechStore : () => ({
       providers: configured ? [service] : [],
       selectedProviderId: configured ? service.id : null,
       language: 'en',
@@ -102,7 +108,7 @@ const loadSpeechSettings = async ({ autoStopOnStart = false, configured = true, 
   }));
   mock.module('../../../ui/ConfirmPromptModal', () => ({ ConfirmPromptModal: () => null }));
   mock.module('../../../ui/toastService', () => ({
-    notify: { success: mock(() => undefined), error: mock(() => undefined) },
+    notify: { success: mock(() => undefined), error: notifyError },
   }));
 
   importCounter += 1;
@@ -149,6 +155,57 @@ describe('SpeechSettings', () => {
     expect(container.querySelector('input[type=number]')).toBeNull();
   });
 
+  it('closes the saved speech editor and retries only the catalog read', async () => {
+    const initial = realSpeechStore.getState();
+    const created = { ...provider, baseUrl: 'https://speech.example.test/v1', isLocal: false };
+    const commands: string[] = [];
+    let reads = 0;
+    installTauriRuntimeMock(async command => {
+      commands.push(command);
+      if (command === 'speech_create_provider_config') return created;
+      if (command === 'speech_list_provider_configs') {
+        if (++reads < 3) throw new Error('Catalog unavailable');
+        return [{ ...created, name: 'Refreshed service' }];
+      }
+      throw new Error(command);
+    });
+    realSpeechStore.setState({ isInitialized: true, providerSelectionDisabled: true });
+    const click = async (label: string) => {
+      await act(async () => button(label)!.click());
+    };
+    try {
+      const { SpeechSettings } = await loadSpeechSettings({ realStore: true });
+      await act(async () => {
+        root = createRoot(container);
+        root.render(<SpeechSettings />);
+      });
+      await click('Add service');
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      for (const [selector, value] of [['form input', created.name], ['input[type=url]', created.baseUrl]]) {
+        const field = container.querySelector<HTMLInputElement>(selector)!;
+        await act(async () => {
+          setValue.call(field, value);
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+      }
+      await click('Save');
+      expect(container.querySelector('form')).toBeNull();
+      expect(realSpeechStore.getState().providers).toEqual([created]);
+      expect(container.querySelector('[role=alert]')?.textContent).toContain('Catalog unavailable');
+      await click('Reload');
+      expect(realSpeechStore.getState().providers).toEqual([created]);
+      await click('Reload');
+      expect(container.querySelector('[role=alert]')).toBeNull();
+      expect(container.textContent).toContain('Refreshed service');
+      expect(commands).toEqual(['speech_create_provider_config', ...Array(3).fill('speech_list_provider_configs')]);
+    } finally {
+      act(() => root?.unmount());
+      root = null;
+      removeTauriRuntimeMock();
+      realSpeechStore.setState(initial, true);
+    }
+  });
+
   it('identifies remote audio destinations even when they allow keyless access', async () => {
     await renderService({ ...provider, baseUrl: 'https://speech.example.test/v1' });
     const destination = container.querySelector('#speech-destination')?.textContent;
@@ -167,6 +224,31 @@ describe('SpeechSettings', () => {
     await act(async () => button('Cancel')!.click());
     expect(updateService).not.toHaveBeenCalled();
     expect(button('Configure')).toBeDefined();
+  });
+
+  it('reports a rejected save once inside the editor and allows retrying', async () => {
+    await renderService();
+    updateService.mockRejectedValueOnce(new Error('Service unavailable'));
+    await act(async () => button('Edit')!.click());
+    await act(async () => button('Save')!.click());
+    const alerts = container.querySelectorAll('form [role=alert]');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].textContent).toContain('Could not save the service.');
+    expect(alerts[0].textContent).toContain('Service unavailable');
+    expect(notifyError).not.toHaveBeenCalled();
+    await act(async () => button('Save')!.click());
+    expect(updateService).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('reports whitespace-only required fields inside the editor', async () => {
+    await renderService({ ...provider, name: '   ' });
+    await act(async () => button('Edit')!.click());
+    await act(async () => button('Save')!.click());
+    expect(container.querySelector('form [role=alert]')?.textContent)
+      .toBe('Name, address and model are required.');
+    expect(notifyError).not.toHaveBeenCalled();
+    expect(updateService).not.toHaveBeenCalled();
   });
 
   it('rejects a remote HTTP service even when it allows keyless access', async () => {

@@ -3,6 +3,7 @@ import { WorkspaceNavigationContext } from '../../composition/workspaceNavigatio
 import { act, StrictMode, useContext } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { RemoteChatOutbox, type ChatExchange } from '../../services/macroPilot/remoteChat';
+import { PilotClientError } from '../../services/macroPilot/clientError';
 import en from '../../i18n/locales/en.json';
 import { createConnectConsumerFixture } from '../../../dev/fixtures/connectConsumer';
 const actionError = mock(() => {});
@@ -36,7 +37,8 @@ let root: Root, container: HTMLDivElement;
 afterEach(async () => { if (root) await act(async () => root.unmount()); container?.remove(); });
 const settle = async (check: () => boolean) => { const end = Date.now() + 5000; while (!check() && Date.now() < end) await act(async () => { await new Promise(done => setTimeout(done, 3)); }); expect(check()).toBe(true); };
 async function mount(options: Parameters<typeof createConnectConsumerFixture>[0] = {},
-  setup?: (fixture: ReturnType<typeof createConnectConsumerFixture>) => void) {
+  setup?: (fixture: ReturnType<typeof createConnectConsumerFixture>) => void,
+  ready = () => Boolean(card('Alpha Chat 1') && card('Beta Chat 1'))) {
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   Object.defineProperty(document, 'hidden', { configurable: true, value: false });
   const fixture = createConnectConsumerFixture(options);
@@ -51,7 +53,7 @@ async function mount(options: Parameters<typeof createConnectConsumerFixture>[0]
   await render(false);
   expect(fixture.owner()).toBeUndefined();
   await render();
-  await settle(() => Boolean(card('Alpha Chat 1') && card('Beta Chat 1')));
+  await settle(ready);
   return { fixture, render };
 }
 function card(text: string) {
@@ -107,6 +109,89 @@ function enableSending(fixture: ReturnType<typeof createConnectConsumerFixture>,
 }
 
 describe('Connected workspace', () => {
+  const button = (text: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === text)!;
+
+  it('retries the failed catalog read and reuses the cursor when the next page fails', async () => {
+    const labels = en.settings.connectReader;
+    let failNextRead!: () => void;
+    await mount({}, fixture => {
+      const create = fixture.ports.createOwner;
+      fixture.ports.createOwner = () => {
+        const owner = create();
+        const acquire = owner.acquire.bind(owner);
+        spyOn(owner, 'acquire').mockImplementation((...args) => {
+          const lease = acquire(...args);
+          if (args[0] === 'instance:alpha') {
+            const read = spyOn(lease, 'read');
+            failNextRead = () => read.mockRejectedValueOnce(new PilotClientError('validation_failed'));
+            failNextRead();
+          }
+          return lease;
+        });
+        return owner;
+      };
+    }, () => Boolean(button(en.common.retry) && card('Beta Chat 1')));
+    const alpha = () => [...container.querySelectorAll('aside > div > span')].find(s => s.textContent === 'Alpha PC')!.parentElement!;
+    expect(alpha().textContent).not.toContain(labels.first);
+    await act(async () => button(en.common.retry).click());
+    await settle(() => Boolean(card('Alpha Chat 1')));
+    failNextRead();
+    const next = [...alpha().querySelectorAll('button')].find(b => b.textContent === labels.next)!;
+    await act(async () => next.click());
+    await settle(() => Boolean(button(en.common.retry)));
+    expect(alpha().textContent).toContain(labels.first);
+    expect(card('Alpha Chat 1')).toBeDefined();
+    await act(async () => button(en.common.retry).click());
+    await settle(() => Boolean(card('Alpha Chat 51')));
+  });
+
+  it('retries the same anchored window until latest messages are explicitly requested', async () => {
+    const { fixture } = await mount();
+    const owner = fixture.owner()!;
+    const acquire = owner.acquire.bind(owner);
+    let failRead: () => void;
+    let lastBody: () => unknown;
+    spyOn(owner, 'acquire').mockImplementationOnce((...args) => {
+      const lease = acquire(...args);
+      const read = spyOn(lease, 'read');
+      lastBody = () => read.mock.calls.at(-1)?.[1];
+      failRead = () => read.mockRejectedValueOnce(new PilotClientError('validation_failed'));
+      return lease;
+    });
+    const labels = en.settings.connectReader;
+    await open('Alpha');
+    for (let i = 1; i < 10; i++) {
+      await settle(() => button(labels.older)?.disabled === false);
+      await act(async () => button(labels.older).click());
+    }
+    await settle(() => Boolean(button(labels.anchor)));
+    failRead!();
+    await act(async () => button(labels.anchor).click());
+    await settle(() => Boolean(button(en.common.retry)));
+    const failed = lastBody!();
+    expect(failed).toMatchObject({ direction: 'backward', message_id: expect.any(String) });
+    expect(button(labels.latest)).toBeDefined();
+    await act(async () => button(en.common.retry).click());
+    await settle(() => Boolean(button(labels.older)));
+    expect(lastBody!()).toEqual(failed);
+    await act(async () => button(labels.latest).click());
+    expect(lastBody!()).not.toHaveProperty('message_id');
+    await settle(() => Boolean(button(labels.older)));
+    expect(document.body.textContent).not.toContain(labels.newCapture);
+  });
+
+  it('clears the directory error when verifying computers succeeds', async () => {
+    const labels = en.settings.connectReader;
+    const { fixture } = await mount({}, f => {
+      f.directoryRead(async () => { throw new PilotClientError('validation_failed'); });
+    }, () => Boolean(button(labels.verify)));
+    expect(container.textContent).toContain(labels.errors.validation_failed);
+    fixture.directoryRead(undefined);
+    await act(async () => button(labels.verify).click());
+    await settle(() => Boolean(card('Alpha Chat 1') && card('Beta Chat 1')));
+    expect(container.textContent).not.toContain(labels.errors.validation_failed);
+  });
+
   it('sends from Architect to the selected host, refreshes the graph and keeps archived designs read-only', async () => {
     const delivered: ChatExchange[] = [];
     const { fixture, render } = await mount({}, f => enableSending(f, delivered));

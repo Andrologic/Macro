@@ -72,6 +72,64 @@ it('retries an initial failure and preserves a new request received during a fai
   } finally { session.close(); }
 });
 
+for (const [scenario, description] of [
+  ['empty', 'keeps the tab empty'],
+  ['replace', 'ignores a late finish from the stopped page'],
+  ['stale', 'ignores stale status and finish events after the replacement finishes'],
+  ['redirect', 'accepts a redirect back to the stopped page'],
+  ['finish', 'accepts a redirect reported only by the final URL'],
+] as const) {
+  it(`stops a delayed native creation and ${description}`, async () => {
+    const calls: unknown[] = [];
+    let created!: () => void;
+    mockIPC(async (command, args) => {
+      if (command === 'operate_browser_sync') {
+        calls.push(args);
+        if (calls.length === 1) await new Promise<void>(resolve => { created = resolve; });
+      } else if (command === 'operate_browser_navigate') {
+        calls.push(args);
+        return { url: first, canGoBack: false, canGoForward: false };
+      }
+    }, { shouldMockEvents: true });
+    const session = new OperateBrowserSession(first, true);
+    try {
+      session.present(layout);
+      await tick();
+      await session.navigate('stop');
+      if (scenario !== 'empty') session.load(second);
+      created();
+      await tick();
+      expect(calls[1]).toEqual({ label: session.label, action: 'stop' });
+      await emit(session.label, { kind: 'finished', url: first });
+      if (scenario !== 'empty') {
+        expect(calls[2]).toMatchObject({ url: second });
+        expect(session.state.getState()).toMatchObject({ phase: 'loading', target: second, location: '' });
+        if (scenario !== 'replace') await emit(session.label, { kind: 'started', url: second });
+        if (scenario === 'redirect') {
+          await emit(session.label, { kind: 'started', url: first });
+          expect(session.state.getState()).toMatchObject({ phase: 'loading', target: first, location: '' });
+        }
+        const destination = scenario === 'replace' || scenario === 'stale' ? second : first;
+        await emit(session.label, { kind: 'finished', url: destination });
+        expect(session.state.getState()).toMatchObject({ phase: 'ready', target: '', location: destination, issue: null });
+        await tick();
+        if (scenario === 'stale') {
+          expect(session.state.getState().location).toBe(second);
+          await emit(session.label, { kind: 'finished', url: first });
+        }
+        expect(session.state.getState()).toMatchObject({ phase: 'ready', location: destination });
+      } else {
+        await session.navigate('status');
+        expect(session.state.getState()).toMatchObject({ phase: 'empty', target: '', location: '' });
+        session.load(first);
+        await tick();
+        await emit(session.label, { kind: 'finished', url: first });
+        expect(session.state.getState()).toMatchObject({ phase: 'ready', location: first });
+      }
+    } finally { session.close(); }
+  });
+}
+
 it('coalesces repeated layouts and never navigates a hidden page or restores an unloaded tab by itself', async () => {
   const call = mock((_cmd: string, _args: unknown) => undefined);
   mockIPC(call, { shouldMockEvents: true });

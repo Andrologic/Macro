@@ -1,7 +1,8 @@
-import React, { useId, useState, useRef, useEffect } from 'react';
+import React, { useId, useMemo, useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { matchesLocalSearchQuery } from '../../services/localModeSearch';
 import { lookupModelCatalogMetadata } from '../../services/modelContextCatalog';
+import { useAppStore } from '../../stores/useAppStore';
 import { providerHasCredentials, useProviderStore } from '../../stores/useProviderStore';
 import { cn } from '../../utils/cn';
 import { Icon } from '../ui/Icon';
@@ -19,9 +20,11 @@ export const ModelDropdown: React.FC<{
     providerConfigs,
     refreshModelPickerCatalog,
     selectProviderModel,
+    isLoading: isLoadingProviders,
     isLoadingModels,
   } = useProviderStore();
 
+  const isLoadingCatalog = isLoadingProviders || isLoadingModels;
   const [localIsOpen, setLocalIsOpen] = useState(false);
   const isOpen = controlledIsOpen ?? localIsOpen;
   const setIsOpen = onOpenChange ?? setLocalIsOpen;
@@ -30,26 +33,36 @@ export const ModelDropdown: React.FC<{
   const containerRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
 
-  const enabledProviders = providerConfigs.filter(providerHasCredentials);
+  const enabledProviders = useMemo(() => providerConfigs.filter(providerHasCredentials), [providerConfigs]);
   const selectedProvider = enabledProviders.find((provider) => provider.id === selectedProviderId);
-  const selectedModel = (modelsByProvider[selectedProviderId ?? ''] ?? [])
-    .find((model) => model.id === selectedModelId && model.isEnabled !== false);
-  const choices = enabledProviders.flatMap((provider) =>
+  const selectedModel = useMemo(() => modelsByProvider[selectedProviderId ?? '']
+    ?.find((model) => model.id === selectedModelId && model.isEnabled !== false),
+  [modelsByProvider, selectedProviderId, selectedModelId]);
+
+  // The trigger needs the full list size and selection before opening with ArrowUp.
+  const choices = useMemo(() => enabledProviders.flatMap((provider) =>
     (modelsByProvider[provider.id] ?? [])
       .filter((model) => model.isEnabled !== false)
       .map((model) => ({ provider, model }))
-  );
-  const filteredModels = choices.filter(({ provider, model }) => {
-    const metadata = lookupModelCatalogMetadata({
-      providerId: provider.id,
-      providerType: provider.providerType,
-      baseUrl: provider.baseUrl,
-      modelId: model.id,
+  ), [enabledProviders, modelsByProvider]);
+  const searchTerm = isOpen ? query.trim() : '';
+  const filteredModels = useMemo(() => {
+    if (!searchTerm) return choices;
+    return choices.filter(({ provider, model }) => {
+      const metadata = lookupModelCatalogMetadata({
+        providerId: provider.id,
+        providerType: provider.providerType,
+        baseUrl: provider.baseUrl,
+        modelId: model.id,
+      });
+      return matchesLocalSearchQuery(searchTerm, [
+        provider.name, provider.id, model.name, model.id, model.description, metadata?.name, metadata?.family,
+      ]);
     });
-    return matchesLocalSearchQuery(query, [
-      provider.name, provider.id, model.name, model.id, model.description, metadata?.name, metadata?.family,
-    ]);
-  });
+  }, [choices, searchTerm]);
+  const selectedIndex = useMemo(() => filteredModels.findIndex(({ provider, model }) =>
+    provider.id === selectedProviderId && model.id === selectedModelId),
+  [filteredModels, selectedProviderId, selectedModelId]);
 
   const {
     activeIndex,
@@ -65,8 +78,7 @@ export const ModelDropdown: React.FC<{
     isOpen,
     setIsOpen,
     itemCount: filteredModels.length,
-    selectedIndex: filteredModels.findIndex(({ provider, model }) =>
-      provider.id === selectedProviderId && model.id === selectedModelId),
+    selectedIndex,
     searchInputRef,
     onSelect: (index) => {
       const choice = filteredModels[index];
@@ -164,7 +176,7 @@ export const ModelDropdown: React.FC<{
             <span>{t('chat.providerColumn', 'Provider')}</span>
           </div>
           <div id={listboxId} role="listbox" aria-label={t('chat.modelSelector', 'Choose AI model')}
-            aria-busy={isLoadingModels} onKeyDown={handleListKeyDown}
+            aria-busy={isLoadingCatalog} onKeyDown={handleListKeyDown}
             className="max-h-[min(320px,45vh)] overflow-y-auto px-1">
             {filteredModels.map(({ provider, model }, index) => {
               const isSelected = selectedProviderId === provider.id && selectedModelId === model.id;
@@ -189,17 +201,32 @@ export const ModelDropdown: React.FC<{
                 </button>
               );
             })}
-
-            {filteredModels.length === 0 && (
-              <div className="px-3 py-2 text-sm text-muted-foreground">
-                {query.trim()
+          </div>
+          {filteredModels.length === 0 && (
+            <div className="px-3 py-2 text-sm text-muted-foreground">
+              <div role="status">
+                {isLoadingCatalog && choices.length === 0
+                  ? t('common.loading', 'Loading...')
+                  : query.trim()
                   ? t('chat.modelSearchEmpty', 'No matching models.')
                   : enabledProviders.length > 0
                   ? t('chat.noEnabledModels', 'No enabled models. Enable models in Settings.')
                   : t('chat.noProvidersConfigured', 'No providers configured')}
               </div>
-            )}
-          </div>
+              {!isLoadingCatalog && !query.trim() && (
+                <button
+                  type="button"
+                  className="mt-2 rounded text-xs text-primary hover:underline focus-visible:ring-1 focus-visible:ring-primary"
+                  onClick={() => {
+                    close();
+                    useAppStore.getState().openSettings('providers');
+                  }}
+                >
+                  {t('chat.openAiConnections', 'Open AI Connections')}
+                </button>
+              )}
+            </div>
+          )}
           <div className="px-3 py-2 mt-1 border-t border-border text-[10px] text-muted-foreground">
             {t('chat.modelNavigationHint', '↑↓ navigate · Enter choose · Esc close')}
           </div>

@@ -74,6 +74,8 @@ export const PilotView: React.FC = () => {
   const [indeterminateCommands, setIndeterminateCommands] = useState<IndeterminateCommand[]>([]);
   const [reconciliationTarget, setReconciliationTarget] = useState<IndeterminateCommand | null>(null);
   const [reconciliationBusy, setReconciliationBusy] = useState(false);
+  const [runtimeRetryBusy, setRuntimeRetryBusy] = useState(false);
+  const runtimeRetryLock = useRef(false);
   const [troubleshootOpen, setTroubleshootOpen] = useState(false);
   const sharing = store.allowRemoteAccess !== false;
   const accessScope = sharing ? accessScopeOf(store) : null;
@@ -223,6 +225,21 @@ export const PilotView: React.FC = () => {
         : t('settings.pilot.logoutOffline', 'Signed out locally. Server revocation could not be confirmed. Sign in again to check your account.'),
     );
   });
+
+  const retryRuntime = async () => {
+    if (runtimeRetryLock.current) return;
+    runtimeRetryLock.current = true;
+    setRuntimeRetryBusy(true);
+    try {
+      const { macroPilotRuntime } = await import('../../../composition/macroPilotDesktop');
+      await macroPilotRuntime.retry();
+    } catch {
+      // Keep the unavailable notice and allow another attempt.
+    } finally {
+      runtimeRetryLock.current = false;
+      setRuntimeRetryBusy(false);
+    }
+  };
 
   const resumeVaultAccess = async () => {
     if (usePilotStore.getState().busy) return;
@@ -535,8 +552,8 @@ export const PilotView: React.FC = () => {
       {sharing && store.instance && runtimeStatus === 'unavailable' && (
         <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs space-y-2">
           <p>{t('settings.pilot.runtimeUnavailable', 'This computer is currently unavailable in Macro Pilot. Retry the connection. Your local projects and conversations remain available.')}</p>
-          <Button size="sm" variant="secondary" onClick={() => void import('../../../composition/macroPilotDesktop').then(({ macroPilotRuntime }) => macroPilotRuntime.retry())}>
-            {t('common.retry', 'Retry')}
+          <Button size="sm" variant="secondary" disabled={runtimeRetryBusy} aria-busy={runtimeRetryBusy} onClick={() => void retryRuntime()}>
+            {runtimeRetryBusy ? t('settings.pilot.runtimeReconnecting', 'Reconnecting…') : t('common.retry', 'Retry')}
           </Button>
         </div>
       )}

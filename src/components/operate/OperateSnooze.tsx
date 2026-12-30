@@ -1,4 +1,4 @@
-import { useMemo, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { ConfirmPromptModal } from '../ui/ConfirmPromptModal';
 import { Icon } from '../ui/Icon';
 import { Input } from '../ui/Input';
@@ -6,9 +6,12 @@ import { SidebarMenu, type SidebarMenuPosition } from '../ui/SidebarMenu';
 import { notify } from '../ui/toastService';
 import { OperateMenuItem, useOperateFormat } from './OperateColumnParts';
 import {
-  defaultOperateSnoozeInput, operateSnoozeOptions, parseOperateSnoozeInput, type OperateSnoozeChoice,
+  defaultOperateSnoozeInput, operateSnoozeOptions, parseOperateSnoozeInput, resolveOperateSnoozeOption,
+  type OperateSnoozeChoice, type OperateSnoozeOption,
 } from './operateColumnModel';
 import { useAgsdlTranslation } from '../agsdl/useAgsdlTranslation';
+
+const HOUR_MS = 3_600_000;
 
 /** Quick choices. Nothing is forbidden: a choice past an approval deadline is only flagged. */
 export function OperateSnoozeMenu({ deadline = null, position, triggerRef, onClose, onCustom, onSnooze, onIndefinite, shortcutMinutes, onRemoveShortcut }: {
@@ -25,14 +28,40 @@ export function OperateSnoozeMenu({ deadline = null, position, triggerRef, onClo
   const { t, i18n } = useAgsdlTranslation();
   const title = onIndefinite ? t('agsdl.inbox.snoozeMenu.taskTitle') : t('agsdl.inbox.snoozeMenu.title');
   const { clock, moment } = useOperateFormat();
-  const [openedAt] = useState(Date.now);
-  const options = useMemo(() => operateSnoozeOptions(openedAt, deadline), [openedAt, deadline]);
+  const [now, setNow] = useState(Date.now);
+  const options = useMemo(() => operateSnoozeOptions(now, deadline), [now, deadline]);
+  useEffect(() => {
+    const refresh = () => setNow(Date.now());
+    const crossing = deadline === null ? Infinity : deadline - HOUR_MS;
+    const next = Math.min(crossing > now ? crossing : Infinity,
+      ...options.filter(option => option.id !== 'hour').map(option => option.untilMs));
+    const timer = setTimeout(refresh, Math.max(0, next - Date.now()));
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [deadline, now, options]);
   const label = (id: OperateSnoozeChoice, untilMs: number) => id === 'hour'
     ? t('agsdl.inbox.snoozeMenu.hour') : t(`agsdl.inbox.snoozeMenu.${id}`, { time: clock(untilMs) });
   const warning = deadline === null ? undefined : t('agsdl.inbox.snoozeMenu.deadlineWarn', { time: moment(deadline) });
   const choose = (untilMs: number) => {
     onClose();
     void Promise.resolve().then(() => onSnooze(untilMs)).catch(() => notify.error(t('agsdl.inbox.actionFailed')));
+  };
+  const chooseOption = (option: OperateSnoozeOption) => {
+    const clickedAt = Date.now();
+    const untilMs = resolveOperateSnoozeOption(option, clickedAt);
+    if (untilMs === null) {
+      setNow(clickedAt);
+      notify.warning(t('agsdl.inbox.snoozeDialog.past'));
+      return;
+    }
+    // A suspended window can receive the click before the warning timer fires.
+    if (!option.warns && deadline !== null && untilMs >= deadline && warning) notify.warning(warning);
+    choose(untilMs);
   };
   const shortcutUnit = shortcutMinutes && shortcutMinutes % 1440 === 0 ? 'day'
     : shortcutMinutes && shortcutMinutes % 60 === 0 ? 'hour' : 'minute';
@@ -42,7 +71,7 @@ export function OperateSnoozeMenu({ deadline = null, position, triggerRef, onClo
   return <SidebarMenu position={position} triggerRef={triggerRef} onClose={onClose} aria-label={title} className="w-52">
     <p className="px-2 py-1 text-[10px] font-medium text-muted-foreground">{title}</p>
     {options.map(option => <OperateMenuItem key={option.id} icon="clock" title={option.warns ? warning : undefined}
-      onClick={() => choose(option.id === 'hour' ? Date.now() + 3_600_000 : option.untilMs)}>
+      onClick={() => chooseOption(option)}>
       <span className="min-w-0 flex-1 truncate">{label(option.id, option.untilMs)}</span>
       {option.warns && <Icon name="triangle-alert" size={11} className="shrink-0 text-foreground" />}
     </OperateMenuItem>)}
@@ -88,10 +117,14 @@ export function OperateSnoozeDialog({ deadline = null, initialUntil, onSaveShort
   const [error, setError] = useState('');
   const getWakeTime = () => mode === 'duration'
     ? Date.now() + Number(duration) * durationUnits[unit]
-    : parseOperateSnoozeInput(date, time);
+    : parseOperateSnoozeInput(date, time, initial);
   const warns = deadline !== null && getWakeTime() >= deadline;
   const submit = async () => {
     const untilMs = getWakeTime();
+    if (mode === 'date' && date && time && Number.isNaN(untilMs)) {
+      setError(t('agsdl.inbox.snoozeDialog.invalidTime'));
+      return;
+    }
     if (!(untilMs > Date.now()) || untilMs > 8.64e15 ||
         (mode === 'duration' && !Number.isSafeInteger(Number(duration)))) { setError(t('agsdl.inbox.snoozeDialog.past')); return; }
     setBusy(true); setError('');

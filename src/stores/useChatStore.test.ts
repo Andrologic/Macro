@@ -1,4 +1,4 @@
-import { activateComposerDraftWriter, drainComposerDraftWrites, readComposerDraftsFromStorage } from './chat/chatLocalSessionState';
+import { activateComposerDraftWriter, drainComposerDraftWrites, readComposerDraftsFromStorage, saveComposerDraftsToStorage } from './chat/chatLocalSessionState';
 import { reservePilotAction } from '../services/macroPilot/actionReservations';
 import { createLifecycleScope } from '../services/lifecycleScope';
 import { registerToolApprovalRecoveryScenarios } from './__tests__/toolApprovalRecovery.scenarios';
@@ -114,6 +114,7 @@ const appState = {
   mode: 'Chat' as AppMode,
   activeThemeId: 'macro-dark',
   codeOverflowMode: 'wrap' as const,
+  setMode: (mode: AppMode) => { useAppStoreMock.setState({ mode }); },
   setTheme: (_themeId: string) => undefined,
   switchProjectContext: mock(async (_projectId: string, _options?: unknown) => undefined),
 };
@@ -856,6 +857,9 @@ const createMessageMock = mock(
 	      : null,
 	  })
 	);
+const conversationMetadataMock = mock(async () => chatSnapshotConversations.map(c => ({ conversation_id: c.id, revision: 1,
+  archived: Array.isArray(nativePreferenceValues.chatArchivedConversationIds) && nativePreferenceValues.chatArchivedConversationIds.includes(c.id),
+  response_revision: 0, read_revision: 0, pending_tool: false, question_message_id: null })));
 const deleteConversationMock = mock(async (_conversationId: string) => undefined);
 const deleteConversationsMock = mock(async (_conversationIds: string[]) => undefined);
 const updateConversationScopeMock = mock(async () => undefined);
@@ -879,6 +883,12 @@ const updateMessageMock = mock(
 const deleteMessagesAfterMock = mock(async () => undefined);
 const deleteConversationTurnMock = mock(async (_conversationId: string, _turnId: string): Promise<void> => {});
 const dbTrimConversationReplayMock = mock(async () => undefined);
+const chatAdmissionBeginMock = mock<typeof actualTauriIpc.chatAdmissionBegin>(
+  async (runtime, conversationId, turnId, attemptId) => {
+    if (!conversationId || !turnId || !attemptId) throw new Error('Missing admission identity in store fixture');
+    return { kind: 'globalChat' as const, context: { handle: crypto.randomUUID(), runtime } };
+  },
+);
 const dbPrepareConversationReplayMock = mock(async (_params: Parameters<typeof actualTauriIpc.dbPrepareConversationReplay>[0]): Promise<void> => {});
 const dbRestoreConversationReplayMock = mock(async () => true);
 const dbCompleteConversationReplayMock = mock(async () => undefined);
@@ -1264,10 +1274,8 @@ const registerUseChatStoreMocks = async () => {
   // These store tests replace transports and persistence with ports, including
   // browser-only scenarios. They do not establish native admission authority.
   mock.module('../services/chatAdmission', () => ({
-    beginChatAdmission: async (conversationId: string, turnId: string, attemptId: string) => {
-      if (!conversationId || !turnId || !attemptId) throw new Error('Missing admission identity in store fixture');
-      return { kind: 'globalChat' as const, context: { handle: crypto.randomUUID(), runtime: 'store-unit-runtime' } };
-    },
+    beginChatAdmission: (conversationId: string, turnId: string, attemptId: string, purpose: 'turn' | 'compaction' = 'turn') =>
+      chatAdmissionBeginMock('store-unit-runtime', conversationId, turnId, attemptId, purpose),
     closeChatPreparation: async () => undefined,
     reserveChatResponse: async (context: { handle: string; runtime: string }, conversationId: string, messageId: string) => {
       if (!context.handle || !context.runtime || !conversationId || !messageId) throw new Error('Missing response reservation identity');
@@ -1318,9 +1326,8 @@ const registerUseChatStoreMocks = async () => {
       if (!context.handle || !context.runtime || !responseMessageId || receipt.identity.kind !== 'question' ||
           receipt.identity.conversationId !== conversationId) throw new Error('Missing explicit questionnaire handoff');
     },
-    conversationMetadata: async () => chatSnapshotConversations.map(c => ({ conversation_id: c.id, revision: 1,
-      archived: Array.isArray(nativePreferenceValues.chatArchivedConversationIds) && nativePreferenceValues.chatArchivedConversationIds.includes(c.id),
-      response_revision: 0, read_revision: 0, pending_tool: false, question_message_id: null })),
+    listConversations: async () => chatSnapshotConversations,
+    conversationMetadata: conversationMetadataMock,
     conversationImportArchives: async () => undefined,
     stateGetSnapshot: stateGetSnapshotMock,
     stateSetValue: stateSetValueMock,
@@ -1898,6 +1905,7 @@ const useChatStoreScenarioContext = {
   dbFinalizeConversationReplayMock,
   dbGetConversationCompactionStateMock,
   dbMarkConversationReplayLaunchedMock,
+  chatAdmissionBeginMock,
   dbPrepareConversationReplayMock,
   dbRestoreConversationReplayMock,
   dbUpsertConversationCompactionStateMock,
@@ -2161,6 +2169,7 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     deleteMessagesAfterMock.mockClear();
     dbTrimConversationReplayMock.mockClear();
     dbTrimConversationReplayMock.mockImplementation(async () => undefined);
+    chatAdmissionBeginMock.mockClear();
     dbPrepareConversationReplayMock.mockClear();
     dbPrepareConversationReplayMock.mockImplementation(async () => undefined);
     dbRestoreConversationReplayMock.mockClear();
@@ -2488,6 +2497,103 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     expect(admissionInspections).toHaveLength(0);
     expect(window.localStorage.getItem('macro_chat_questionnaire_drafts')).toBe('{unknown');
     expect(streamChatMock).not.toHaveBeenCalled();
+  });
+
+  it('skips a repeated pagehide snapshot after the delayed composer save succeeds', async () => {
+    const { useChatStore } = await loadChatStore();
+    useChatStore.setState({ composerDraftsByContextKey: {} });
+    const key = 'context:Chat::none';
+    const draft = { text: 'unchanged', images: [], contextRefs: [] };
+    const clone = spyOn(globalThis, 'structuredClone');
+    const write = spyOn(localStorageMock, 'setItem');
+    const save = useChatStore.getState().saveComposerDraftForContext;
+    save(key, draft);
+    await drainComposerDraftWrites();
+    const confirmed = useChatStore.getState().composerDraftsByContextKey;
+    save(key, { ...draft, images: [], contextRefs: [] });
+    await drainComposerDraftWrites();
+    expect(write.mock.calls.filter(([name]) => name === 'macro_chat_composer_drafts_v1')).toHaveLength(1);
+    expect(clone.mock.calls.filter(([value]) => value && typeof value === 'object' && key in value)).toHaveLength(1);
+    expect(useChatStore.getState().composerDraftsByContextKey).toBe(confirmed);
+  });
+
+  it('queues the active snapshot behind a pending replacement of the confirmed bytes', async () => {
+    const { useChatStore } = await loadChatStore();
+    useChatStore.setState({ composerDraftsByContextKey: {} });
+    const save = useChatStore.getState().saveComposerDraftForContext;
+    const key = 'context:Chat::none';
+    const draft = { text: 'active', images: [], contextRefs: [] };
+    save(key, draft);
+    await drainComposerDraftWrites();
+    const pending = saveComposerDraftsToStorage({ [key]: { ...draft, text: 'replacement' } });
+    save(key, draft);
+    expect(await pending).toBe(true);
+    await drainComposerDraftWrites();
+    expect(readComposerDraftsFromStorage()[key]).toEqual(draft);
+  });
+
+  it('retries identical composer saves after failure, including a retry already queued', async () => {
+    const { useChatStore } = await loadChatStore();
+    useChatStore.setState({ composerDraftsByContextKey: {} });
+    const save = useChatStore.getState().saveComposerDraftForContext;
+    const key = 'context:Chat::none';
+    const draft = { text: 'retry', images: [], contextRefs: [] };
+    const write = spyOn(localStorageMock, 'setItem');
+    write.mockImplementationOnce(() => { throw new Error('quota'); });
+    save(key, draft);
+    await expect(drainComposerDraftWrites()).rejects.toThrow('not been saved');
+    write.mockImplementationOnce(() => { throw new Error('quota'); });
+    save(key, draft);
+    save(key, draft);
+    await drainComposerDraftWrites();
+    expect(readComposerDraftsFromStorage()[key]).toEqual(draft);
+    localStorageMock.clear();
+    save(key, draft);
+    await drainComposerDraftWrites();
+    expect(readComposerDraftsFromStorage()[key]).toEqual(draft);
+  });
+
+  it('retries an empty composer save after a failed removal and skips confirmed removals', async () => {
+    const { useChatStore } = await loadChatStore();
+    useChatStore.setState({ composerDraftsByContextKey: {} });
+    const save = useChatStore.getState().saveComposerDraftForContext;
+    const key = 'context:Chat::none';
+    const empty = { text: '', images: [], contextRefs: [] };
+    save(key, { ...empty, text: 'discard me' });
+    await drainComposerDraftWrites();
+    spyOn(localStorageMock, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
+    save(key, empty);
+    await expect(drainComposerDraftWrites()).rejects.toThrow('not been saved');
+    expect(useChatStore.getState().getComposerDraftForContext(key)).toBeNull();
+    expect(readComposerDraftsFromStorage()[key]?.text).toBe('discard me');
+
+    save(key, empty);
+    await drainComposerDraftWrites();
+    expect(readComposerDraftsFromStorage()[key]).toBeUndefined();
+    const clone = spyOn(globalThis, 'structuredClone');
+    save(key, empty);
+    await drainComposerDraftWrites();
+    expect(clone).not.toHaveBeenCalled();
+  });
+
+  it('promotes an unchanged older draft and persists image changes with identical text', async () => {
+    const { useChatStore } = await loadChatStore();
+    useChatStore.setState({ composerDraftsByContextKey: {} });
+    const save = useChatStore.getState().saveComposerDraftForContext;
+    const draft = { text: 'same', images: [], contextRefs: [] };
+    save('context:a', draft);
+    save('context:b', draft);
+    await drainComposerDraftWrites();
+    save('context:a', draft);
+    await drainComposerDraftWrites();
+    expect(Object.keys(useChatStore.getState().composerDraftsByContextKey)).toEqual(['context:b', 'context:a']);
+    const image = { id: 'image', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AA==', createdAt: '2026-01-01' };
+    save('context:a', { ...draft, images: [image] });
+    await drainComposerDraftWrites();
+    expect(readComposerDraftsFromStorage()['context:a'].images).toEqual([image]);
+    save('context:a', draft);
+    await drainComposerDraftWrites();
+    expect(readComposerDraftsFromStorage()['context:a']).toEqual(draft);
   });
 
   it('inspects ordinary composer drafts through their shared writer and preserves transient handoffs', async () => {
@@ -3755,6 +3861,47 @@ describe('useChatStore ensureArchitectConversationForPlan', () => {
     expect(dbPilotMessageImagesMock).toHaveBeenCalledTimes(2);
     expect(store.getState().getMessageImages(message.id)).toEqual(cached);
   });
+
+  for (const first of ['deletion', 'metadata']) {
+    it(`keeps deleted conversations out of the list when ${first} resolves first`, async () => {
+      tauriAvailable = true;
+      const { useChatStore: store } = await loadChatStore();
+      const conversations = ['removed', 'kept'].map(id => ({
+        ...createConversation(id), scope_mode: 'Chat' as const, task_id: null,
+      }));
+      store.setState(createIdleChatStoreState({ conversations }));
+      chatSnapshotConversations = conversations.map(c => createChatSnapshotConversation(c.id));
+      const reading = createDeferred<void>();
+      const metadata = createDeferred<void>();
+      conversationMetadataMock.mockImplementationOnce(async () => {
+        reading.resolve();
+        await metadata.promise;
+        return [];
+      });
+      const refresh = store.getState().refreshConversationMetadata();
+      await reading.promise;
+      const writing = createDeferred<void>();
+      const persisted = createDeferred<undefined>();
+      deleteConversationMock.mockImplementationOnce(() => {
+        writing.resolve();
+        return persisted.promise;
+      });
+      const deletion = store.getState().deleteConversation('removed');
+      await writing.promise;
+      if (first === 'deletion') {
+        persisted.resolve(undefined);
+        await deletion;
+        metadata.resolve();
+      } else {
+        metadata.resolve();
+        await refresh;
+        expect(store.getState().conversations.map((c: Conversation) => c.id)).toEqual(['removed', 'kept']);
+        persisted.resolve(undefined);
+      }
+      await Promise.all([refresh, deletion]);
+      expect(store.getState().conversations.map((c: Conversation) => c.id)).toEqual(['kept']);
+    });
+  }
 
   it('native image hydration ignores a result after conversation deletion', async () => {
     const c = useChatStoreScenarioContext;

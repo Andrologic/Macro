@@ -928,6 +928,7 @@ async fn connect_history_native_mutations_refuse_but_new_local_messages_remain_e
             message_id: &historical.id,
             session_id: "local-session",
             turn_id: "local-turn",
+            interrupted_turn_id: None,
             replay_id: "invalid-history-replay",
             content: "changed",
             hidden_context: None,

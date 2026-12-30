@@ -1,11 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { notify } from '../ui/toastService';
+import { updateFailureLabel, type Translate } from './updateFailureLabel';
 import { Button } from '../ui/Button';
 import { Icon, type IconName } from '../ui/Icon';
 import { cn } from '../../utils/cn';
 import { isAutomaticUpdaterEnabled } from '../../services/appUpdater';
-import { useAppUpdateStore, type AppUpdatePhase } from '../../stores/useAppUpdateStore';
+import { useAppUpdateStore, type AppUpdatePhase, type AppUpdateState } from '../../stores/useAppUpdateStore';
 
 interface UpdateButtonPresentation {
   icon: IconName;
@@ -21,7 +22,8 @@ export const getUpdateButtonPresentation = (
   phase: AppUpdatePhase,
   version: string | null,
   progress: number | null,
-  translate: (key: string, fallback: string, options?: Record<string, unknown>) => string,
+  translate: Translate,
+  errorOperation: AppUpdateState['errorOperation'] = null,
 ): UpdateButtonPresentation => {
   switch (phase) {
     case 'checking':
@@ -59,7 +61,7 @@ export const getUpdateButtonPresentation = (
     case 'error':
       return {
         icon: 'triangle-alert',
-        label: translate('updates.retry', 'Update failed. Retry'),
+        label: updateFailureLabel(errorOperation, translate),
         spinning: false,
         emphasis: 'error',
       };
@@ -99,29 +101,33 @@ export const UpdateStatusButton: React.FC = () => {
   if (phase === 'idle' || phase === 'upToDate') return null;
 
   const progress = percentage(downloadedBytes, totalBytes);
+  const translate: Translate = (key, fallback, options) => t(key, { defaultValue: fallback, ...options });
   const presentation = getUpdateButtonPresentation(
     phase,
     update?.version ?? null,
     progress,
-    (key, fallback, options) => t(key, { defaultValue: fallback, ...options }),
+    translate,
+    errorOperation,
   );
   const isBusy = phase === 'installing';
+  const showDetails = phase === 'ready'
+    || phase === 'downloading'
+    || (phase === 'error' && errorOperation === 'install' && update !== null);
+  const failureAction = showDetails ? t('updates.details', 'Details') : t('common.retry', 'Retry');
+  const label = phase !== 'error' ? presentation.label
+    : errorOperation === 'install' && update?.activationPhase === 'unconfirmed'
+      ? t('updates.installUnconfirmed', 'Macro could not confirm the installation.')
+      : `${presentation.label} — ${failureAction}`;
 
   const handleClick = async () => {
-    if (
-      phase === 'ready'
-      || phase === 'downloading'
-      || (phase === 'error' && errorOperation === 'install' && update)
-    ) {
+    if (showDetails) {
       openDetails();
       return;
     }
 
     const outcome = await checkForUpdates({ explicit: true });
     if (outcome === 'error') {
-      notify.error(t('updates.checkFailed', 'Unable to check for updates'), {
-        description: useAppUpdateStore.getState().error ?? undefined,
-      });
+      notify.error(updateFailureLabel(useAppUpdateStore.getState().errorOperation, translate));
     }
   };
 
@@ -135,8 +141,8 @@ export const UpdateStatusButton: React.FC = () => {
         presentation.emphasis === 'ready' && 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary',
         presentation.emphasis === 'error' && 'text-amber-400 hover:text-amber-300',
       )}
-      aria-label={presentation.label}
-      title={presentation.label}
+      aria-label={label}
+      title={label}
       disabled={isBusy}
       onClick={() => void handleClick()}
       data-tauri-drag-region="false"

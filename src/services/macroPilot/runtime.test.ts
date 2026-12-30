@@ -102,8 +102,14 @@ describe('Pilot producer delivery loop', () => {
       await runtime.start();
       expect(runtime.getStatus()).toBe('unavailable');
       expect(polls).toBe(0);
+      const failedRetry = runtime.retry();
+      expect(runtime.retry()).toBe(failedRetry);
+      await failedRetry;
+      expect(runtime.getStatus()).toBe('unavailable');
       stored = null;
-      await runtime.retry();
+      const repairedRetry = runtime.retry();
+      expect(runtime.retry()).toBe(repairedRetry);
+      await repairedRetry;
       expect(runtime.getStatus()).toBe('inactive');
       // A poll starts, but no response has confirmed reachability yet.
       await new Promise(resolve => setTimeout(resolve, 0));

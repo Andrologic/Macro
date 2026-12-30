@@ -6,7 +6,10 @@ import {
   appUpdateInstallNow,
   appUpdateStatus,
   type NativeAppUpdateSnapshotDto,
+  type NativeStagedUpdateDto,
 } from './tauriIpc';
+
+const ACTIVATION_UNCONFIRMED = 'UPDATE_ACTIVATION_UNCONFIRMED';
 
 export interface AppUpdateMetadata {
   currentVersion: string;
@@ -14,6 +17,7 @@ export interface AppUpdateMetadata {
   date: string | null;
   notes: string;
   activationAttempts: number;
+  activationPhase?: NativeStagedUpdateDto['phase'] | 'unconfirmed';
   activationError: string | null;
 }
 
@@ -32,7 +36,7 @@ export interface AppUpdaterClient {
   checkAndDownload: (
     onEvent: (event: AppUpdateDownloadEvent) => void,
   ) => Promise<AppUpdateCheckResult>;
-  installAndRelaunch: () => Promise<boolean>;
+  installAndRelaunch: (expectedVersion: string, approvedRuns: string[]) => Promise<boolean>;
   reset: () => Promise<void>;
 }
 
@@ -44,7 +48,7 @@ type NativeDownloadEvent =
 export interface NativeUpdaterBindings {
   status: () => Promise<NativeAppUpdateSnapshotDto>;
   checkAndStage: () => Promise<NativeAppUpdateSnapshotDto>;
-  installNow: () => Promise<boolean>;
+  installNow: AppUpdaterClient['installAndRelaunch'];
   discard: () => Promise<void>;
   listenForProgress: (
     listener: (event: NativeDownloadEvent) => void,
@@ -70,19 +74,22 @@ const loadNativeUpdaterBindings: LoadNativeUpdaterBindings = async () => {
   };
 };
 
-const mapSnapshot = (snapshot: NativeAppUpdateSnapshotDto): AppUpdateCheckResult => ({
-  currentVersion: snapshot.currentVersion,
-  update: snapshot.update
-    ? {
-        currentVersion: snapshot.update.currentVersion,
-        version: snapshot.update.version,
-        date: snapshot.update.date,
-        notes: snapshot.update.notes,
-        activationAttempts: snapshot.update.activationAttempts,
-        activationError: snapshot.update.error,
-      }
-    : null,
-});
+const mapSnapshot = ({ currentVersion, update }: NativeAppUpdateSnapshotDto): AppUpdateCheckResult => {
+  if (!update || update.version === currentVersion) return { currentVersion, update: null };
+  const activationError = update.error || (update.phase === 'failed' ? 'UPDATE_ACTIVATION_FAILED' : null);
+  return {
+    currentVersion,
+    update: {
+      currentVersion: update.currentVersion,
+      version: update.version,
+      date: update.date,
+      notes: update.notes,
+      activationAttempts: update.activationAttempts,
+      activationPhase: activationError === ACTIVATION_UNCONFIRMED ? 'unconfirmed' : update.phase,
+      activationError,
+    },
+  };
+};
 
 export class TauriAppUpdaterClient implements AppUpdaterClient {
   constructor(
@@ -115,9 +122,9 @@ export class TauriAppUpdaterClient implements AppUpdaterClient {
     }
   }
 
-  async installAndRelaunch(): Promise<boolean> {
+  async installAndRelaunch(expectedVersion: string, approvedRuns: string[]): Promise<boolean> {
     const bindings = await this.loadBindings();
-    return bindings.installNow();
+    return bindings.installNow(expectedVersion, approvedRuns);
   }
 
   async reset(): Promise<void> {
@@ -130,15 +137,13 @@ export const appUpdaterClient: AppUpdaterClient = new TauriAppUpdaterClient();
 
 export type AppUpdateErrorOperation = 'check' | 'download' | 'install';
 
-export const toAppUpdateErrorMessage = (
-  _error: unknown,
-  operation: AppUpdateErrorOperation,
-): string => {
+export const appUpdateErrorDetail = (operation: AppUpdateErrorOperation): string | null => {
   if (operation === 'download') {
     return i18n.t('updates.downloadFailed', 'The update could not be downloaded');
   }
   if (operation === 'install') {
     return i18n.t('updates.installFailed', 'The update could not be installed');
   }
-  return i18n.t('updates.checkFailed', 'Unable to check for updates');
+  // The UI already translates the check failure heading in the current language.
+  return null;
 };

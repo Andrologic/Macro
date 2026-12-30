@@ -1,7 +1,12 @@
 import { createConnectConsumerFixture } from '../../../dev/fixtures/connectConsumer';
 import { WorkspaceCenter, RemoteWorkspaceProvider } from '../connect/ConnectedWorkspace';
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
-import { act, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
+import { createInstance } from 'i18next';
+import { I18nextProvider } from 'react-i18next';
+import en from '../../i18n/locales/en.json';
+import fr from '../../i18n/locales/fr.json';
+import { notify } from '../ui/toastService';
+import { act, Profiler, useState } from 'react';
 import { SettingsModal } from '../settings/SettingsModal';
 import { Dialog } from '../ui/Dialog';
 import { useAppStore } from '../../stores/useAppStore';
@@ -507,6 +512,123 @@ describe('ConversationArchive', () => {
     expect(document.activeElement === trigger).toBe(true);
   });
 
+  const renderLocalizedArchive = async (lng: 'en' | 'fr') => {
+    const i18n = createInstance();
+    await i18n.init({ lng, resources: { en: { translation: en }, fr: { translation: fr } } });
+    await act(async () => {
+      root?.render(<I18nextProvider i18n={i18n}><ConversationArchive /></I18nextProvider>);
+      await flushRender();
+    });
+  };
+
+  const openAction = async (label: string) => {
+    const trigger = container!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+    await act(async () => { trigger.focus(); trigger.click(); await flushRender(); });
+    const action = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+      .find(button => button.textContent?.trim() === label)!;
+    await act(async () => { action.focus(); action.click(); await flushRender(); });
+    return trigger;
+  };
+
+  const changeInput = async (input: HTMLInputElement, value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+  };
+
+  it('prevents duplicate renames and keeps the draft for retry after a localized error', async () => {
+    const pending = createDeferred();
+    const renameConversation = mock(async () => {}).mockImplementationOnce(async () => {
+      await pending.promise;
+      throw new Error('write failed');
+    });
+    useChatStore.setState({ renameConversation });
+    const i18n = createInstance();
+    const error = 'Impossible de renommer la conversation.';
+    await i18n.init({ lng: 'fr', resources: { fr: { translation: { chat: { renameConversationFailed: error } } } } });
+    await act(async () => {
+      root?.render(<I18nextProvider i18n={i18n}><ConversationArchive /></I18nextProvider>);
+      await flushRender();
+    });
+    await openAction('Rename');
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const input = dialog.querySelector('input')!;
+    const confirm = Array.from(dialog.querySelectorAll('button')).find(button => button.textContent === 'Rename')!;
+    await changeInput(input, 'New title');
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      confirm.click();
+    });
+    expect(renameConversation).toHaveBeenCalledTimes(1);
+    expect(confirm.disabled).toBe(true);
+    expect(input.readOnly).toBe(true);
+
+    await act(async () => { pending.resolve(); await flushRender(); });
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(error);
+    expect(input.value).toBe('New title');
+    expect(input.readOnly).toBe(false);
+    await act(async () => { confirm.click(); await flushRender(); });
+    expect(renameConversation).toHaveBeenCalledTimes(2);
+    expect(renameConversation).toHaveBeenLastCalledWith('conversation-1', 'New title');
+    expect(dialog.isConnected).toBe(false);
+  });
+
+  it.each(['cancel', 'confirm', 'another dialog'])('restores focus after rename with %s', async (scenario) => {
+    const pending = createDeferred();
+    const renameConversation = mock(async () => pending.promise);
+    useChatStore.setState({ renameConversation });
+    await act(async () => { root?.render(<ConversationArchive />); await flushRender(); });
+    const trigger = await openAction('Rename');
+    const input = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+    if (scenario !== 'cancel') await changeInput(input, 'New title');
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: scenario === 'cancel' ? 'Escape' : 'Enter', bubbles: true }));
+    });
+    if (scenario === 'another dialog') {
+      await act(async () => {
+        root?.render(<><ConversationArchive /><Dialog title="Other" onClose={() => {}}><button>Other action</button></Dialog></>);
+        await flushRender();
+      });
+    }
+    await act(async () => { pending.resolve(); await flushRender(); });
+    expect(document.querySelector('[role="dialog"] input')).toBeNull();
+    if (scenario !== 'cancel') expect(renameConversation).toHaveBeenCalledWith('conversation-1', 'New title');
+    if (scenario === 'another dialog') expect(document.activeElement?.textContent).toBe('Other action');
+    else expect(document.activeElement === trigger).toBe(true);
+  });
+
+  it.each(['en', 'fr'] as const)('reports failed archive cleanup after the deleted row disappears (%s)', async (lng) => {
+    const locale = lng === 'fr' ? fr : en;
+    const pending = createDeferred();
+    const warning = spyOn(notify, 'warning').mockReturnValue('warning');
+    try {
+      await savePreference(PREF_KEYS.CHAT_ARCHIVED_CONVERSATION_IDS, ['conversation-1']);
+      useConversationArchiveStore.getState().replaceArchivedConversationIds(['conversation-1']);
+      useViewFilterStore.setState({ chat: { version: 1, showArchived: true } });
+      useChatStore.setState({ deleteConversation: async () => { useChatStore.setState({ conversations: [] }); } });
+      await renderLocalizedArchive(lng);
+      invokeMock.mockImplementation(async (command, payload) => {
+        if (command === 'state_set_value' && payload?.key === PREF_KEYS.CHAT_ARCHIVED_CONVERSATION_IDS) {
+          await pending.promise;
+          throw new Error('write failed');
+        }
+        return { schemaVersion: 1, values: structuredClone(stateValues) };
+      });
+      const trigger = await openAction(locale.common.delete);
+      const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+        .find(button => button.textContent === locale.common.delete)!;
+      await act(async () => { confirm.click(); await flushRender(); });
+      expect(trigger.isConnected).toBe(false);
+      expect(warning).not.toHaveBeenCalled();
+      await act(async () => { pending.resolve(); await flushRender(); });
+      expect(warning).toHaveBeenCalledWith(locale.chat.archiveCleanupFailed, { duration: Infinity });
+    } finally {
+      pending.resolve();
+      warning.mockRestore();
+    }
+  });
+
   it('restores a closed menu trigger after the application background stops being inert', async () => {
     await act(async () => { root?.render(<ConversationArchive />); await flushRender(); });
     const trigger = container!.querySelector<HTMLButtonElement>('[aria-label="Conversation actions"]')!;
@@ -572,6 +694,44 @@ describe('ConversationArchive', () => {
     await act(async () => { loading.resolve(); await flushRender(); });
     expect(toggle?.getAttribute('aria-pressed')).toBe('false');
     expect(useChatStore.getState().selectedConversationId).toBe(active.id);
+  });
+
+  it.each([true, false])('keeps the confirmed archive state and retries only metadata when archived=%s', async (archived) => {
+    const conversation = useChatStore.getState().conversations[0];
+    const initialIds = archived ? [] : [conversation.id];
+    const key = PREF_KEYS.CHAT_ARCHIVED_CONVERSATION_IDS;
+    stateValues[key] = initialIds;
+    useConversationArchiveStore.getState().replaceArchivedConversationIds(initialIds);
+    useViewFilterStore.setState({ chat: { version: 1, showArchived: !archived } });
+    const refresh = mock(async () => {}).mockRejectedValueOnce(new Error('metadata unavailable'));
+    const discard = mock(() => {});
+    useChatStore.setState({ refreshConversationMetadata: refresh, discardComposerDraftForConversation: discard });
+    const prompt = spyOn(notify, 'actionRequired').mockReturnValue('refresh');
+    try {
+      await act(async () => { root?.render(<ConversationArchive />); await flushRender(); });
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[aria-label="Conversation actions"]')!.click();
+        await flushRender();
+      });
+      const action = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[data-conversation-actions-menu] button'))
+        .find((button) => button.textContent?.trim() === (archived ? 'Archive' : 'Restore'));
+      await act(async () => { action!.click(); await flushRender(); });
+
+      expect(useConversationArchiveStore.getState().archivedConversationIds.has(conversation.id)).toBe(archived);
+      expect(useViewFilterStore.getState().chat.showArchived).toBe(false);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(prompt).toHaveBeenCalledTimes(1);
+      const { actions } = prompt.mock.calls[0][1];
+      expect(actions.map(({ label }) => label)).toEqual([en.common.refresh]);
+      await act(async () => { await actions[0].onClick(); await flushRender(); });
+      expect(refresh).toHaveBeenCalledTimes(2);
+      expect(discard).toHaveBeenCalledTimes(archived ? 1 : 0);
+      expect(invokeMock.mock.calls.filter(([command, payload]) =>
+        command === 'state_set_value' && payload?.key === key)).toHaveLength(1);
+      expect(stateValues[key]).toEqual(archived ? [conversation.id] : []);
+    } finally {
+      prompt.mockRestore();
+    }
   });
 
   it('keeps a restored conversation archived when preference persistence fails', async () => {
@@ -891,6 +1051,111 @@ describe('ConversationArchive', () => {
     expect(selectConversation).toHaveBeenCalledWith('conversation-1');
   });
 
+  const openSearch = async () => {
+    await act(async () => { container!.querySelector<HTMLButtonElement>('[data-tour-id="chat-search-toggle"]')!.click(); });
+    return container!.querySelector<HTMLInputElement>('[data-tour-id="chat-conversation-search"] input')!;
+  };
+
+  const waitForSearch = async () => {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); await flushRender(); });
+  };
+
+  it('waits for the empty response and cancels pending searches below two characters', async () => {
+    await renderLocalizedArchive('en');
+    const input = await openSearch();
+    invokeMock.mockImplementation(async () => ({ results: [], nextOffset: null }));
+    await changeInput(input, 'zz');
+    expect(container!.textContent).toContain(en.common.loading);
+    expect(container!.textContent).not.toContain(en.chat.noMessageResults);
+    await waitForSearch();
+    expect(container!.textContent).toContain(en.chat.noMessageResults);
+    await changeInput(input, 'zzz');
+    expect(container!.textContent).toContain(en.common.loading);
+    await changeInput(input, 'z');
+    await waitForSearch();
+    expect(container!.querySelector('[data-tour-id="chat-message-search-results"]')).toBeNull();
+    expect(invokeMock.mock.calls.filter(([command]) => command === 'db_search_messages')).toHaveLength(1);
+  });
+
+  it.each(['en', 'fr'] as const)('keeps matches and retries the same offset with localized counts (%s)', async (lng) => {
+    const locale = lng === 'fr' ? fr : en;
+    await renderLocalizedArchive(lng);
+    const input = await openSearch();
+    const offsets: unknown[] = [];
+    invokeMock.mockImplementation(async (command, payload) => {
+      if (command !== 'db_search_messages') return;
+      offsets.push(payload?.offset);
+      if (offsets.length === 2) throw new Error('offline');
+      return {
+        results: [{
+          conversationId: 'conversation-1', conversationTitle: 'Conversation active',
+          messageId: offsets.length === 1 ? 'first' : 'second', snippet: 'needle',
+          role: 'user', createdAt: '2026-08-16T10:00:00.000Z',
+        }],
+        nextOffset: offsets.length === 1 ? 25 : null,
+      };
+    });
+    await changeInput(input, 'needle');
+    expect(container!.textContent).toContain(locale.common.loading);
+    expect(container!.textContent).not.toContain(locale.chat.noMessageResults);
+    await waitForSearch();
+    const countLabel = () => container!.querySelector('[data-search-conversation] span[aria-label]')?.getAttribute('aria-label');
+    expect(countLabel()).toBe(lng === 'fr' ? '1 message correspondant' : '1 matching message');
+    const loadMore = async () => {
+      const button = Array.from(container!.querySelectorAll('button')).find(b => b.textContent === locale.chat.loadMoreMessageResults)!;
+      await act(async () => { button.click(); await flushRender(); });
+    };
+    await loadMore();
+    expect(container!.textContent).toContain(locale.chat.messageSearchFailed);
+    expect(container!.querySelector('[data-message-search-result="first"]')).not.toBeNull();
+    await loadMore();
+    expect(offsets).toEqual([0, 25, 25]);
+    expect(container!.textContent).not.toContain(locale.chat.messageSearchFailed);
+    expect(Array.from(container!.querySelectorAll('[data-message-search-result]'), el => el.getAttribute('data-message-search-result')))
+      .toEqual(['first', 'second']);
+    expect(countLabel()).toBe(lng === 'fr' ? '2 messages correspondants' : '2 matching messages');
+  });
+
+  it.each(['loading', 'first frame', 'second frame'])('drops stale message focus when search is cleared during %s', async (stage) => {
+    const selection = createDeferred<boolean>();
+    const selectConversation = mock(() => selection.promise);
+    useChatStore.setState({ selectConversation });
+    await renderLocalizedArchive('en');
+    const input = await openSearch();
+    invokeMock.mockImplementation(async () => ({
+      results: [{
+        conversationId: 'conversation-1', conversationTitle: 'Conversation active',
+        messageId: 'match', snippet: 'needle', role: 'user', createdAt: '2026-08-16T10:00:00.000Z',
+      }],
+      nextOffset: null,
+    }));
+    await changeInput(input, 'needle');
+    await waitForSearch();
+    const focus = mock(() => {});
+    window.addEventListener('macro:focus-message', focus);
+    const frames: FrameRequestCallback[] = [];
+    const raf = spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+    try {
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-message-search-result="match"]')!.click();
+      });
+      expect(selectConversation).toHaveBeenCalledWith('conversation-1');
+      if (stage !== 'loading') {
+        await act(async () => { selection.resolve(true); });
+        if (stage === 'second frame') frames.shift()!(0);
+        expect(frames).toHaveLength(1);
+      }
+      await changeInput(input, '');
+      if (stage === 'loading') await act(async () => { selection.resolve(true); });
+      else frames.shift()!(0);
+      expect(frames).toHaveLength(0);
+      expect(focus).not.toHaveBeenCalled();
+    } finally {
+      raf.mockRestore();
+      window.removeEventListener('macro:focus-message', focus);
+    }
+  });
+
   it('opens an indexed message result and focuses the message after loading its conversation', async () => {
     invokeMock = mock(async (
       command?: string,
@@ -945,24 +1210,9 @@ describe('ConversationArchive', () => {
       root?.render(<ConversationArchive />);
       await flushRender();
     });
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-tour-id="chat-search-toggle"]')
-        ?.click();
-      await flushRender();
-    });
-    const input = document.body.querySelector<HTMLInputElement>(
-      '[data-tour-id="chat-conversation-search"] input',
-    );
-    const propsKey = Object.keys(input ?? {}).find((key) => key.startsWith('__reactProps$'));
-    const inputProps = (input as unknown as Record<string, { onChange?: (event: unknown) => void }>)[propsKey!];
-    await act(async () => {
-      inputProps.onChange?.({ target: { value: 'needle' } });
-      await Promise.resolve();
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      await flushRender();
-    });
+    const input = await openSearch();
+    await changeInput(input, 'needle');
+    await waitForSearch();
 
     const result = document.body.querySelector<HTMLButtonElement>(
       '[data-message-search-result="message-not-loaded"]',
@@ -1002,5 +1252,40 @@ describe('ConversationArchive', () => {
     expect(result?.getAttribute('aria-current')).toBe('true');
     expect(groups[0]?.textContent).toContain('Conversation active renamed');
     window.removeEventListener('macro:focus-message', focusListener);
+  });
+
+  it('skips conversation row renders during ten composer draft updates', async () => {
+    const onRender = mock(() => {});
+    const conversation = useChatStore.getState().conversations[0];
+    await act(async () => {
+      root?.render(
+        <Profiler id="conversation-row" onRender={onRender}>
+          <ConversationItem
+            conversation={conversation}
+            isCurrentConversation={false}
+            isRunning={false}
+            isPinned={false}
+            isArchivedView={false}
+            onActivate={() => {}}
+            onPin={() => {}}
+            onArchiveToggle={() => {}}
+            onDeleteComplete={async () => {}}
+          />
+        </Profiler>,
+      );
+    });
+    expect(onRender).toHaveBeenCalled();
+    onRender.mockClear();
+
+    for (let i = 1; i <= 10; i++) {
+      await act(async () => {
+        useChatStore.setState({
+          composerDraftsByContextKey: {
+            [`conversation:${conversation.id}`]: { text: 'a'.repeat(i), images: [], contextRefs: [] },
+          },
+        });
+      });
+    }
+    expect(onRender).toHaveBeenCalledTimes(0);
   });
 });

@@ -142,6 +142,8 @@ export interface ManualCompactionSkipDetails {
 }
 
 export interface MaybeCompactConversationParams {
+  /** Only valid for the exact inputs used for this request. */
+  preflightFootprint?: ContextFootprint;
   systemMessage: string;
   preparedMessages: StreamMessage[];
   orderedMessages: ChatMessage[];
@@ -2013,17 +2015,15 @@ export const estimateConversationFootprint = (
     return confidences.length > 0 ? 'model_formula' : 'unknown';
   })();
   const importedHistory = Boolean(portableArchiveBinding(params.orderedMessages));
-  const hasCompactedState = params.preparedMessages.some(
-    (message) =>
-      (message.role === 'system' || (message.role === 'user' && importedHistory)) &&
-      typeof message.content === 'string' &&
-      message.content.includes(COMPACTED_CONVERSATION_STATE_MARKER)
-  );
+  const isCompactionSummary = (message: StreamMessage) =>
+    (message.role === 'system' || (message.role === 'user' && importedHistory)) &&
+    typeof message.content === 'string' &&
+    message.content.includes(COMPACTED_CONVERSATION_STATE_MARKER);
 
   const hiddenContextTokens = (() => {
-    if (hasCompactedState) return 0;
     let total = 0;
     for (const message of params.preparedMessages) {
+      if (isCompactionSummary(message)) continue;
       if ((message.provider_input_items?.length ?? 0) > 0) continue;
       if (typeof message.content !== 'string') continue;
       for (const match of message.content.matchAll(TOOL_CONTEXT_BLOCK_REGEX)) {
@@ -2047,12 +2047,7 @@ export const estimateConversationFootprint = (
       message.hidden_context.includes('<tool_context')
   ).length;
   const summaryTokens = params.preparedMessages
-    .filter(
-      (message) =>
-        (message.role === 'system' || (message.role === 'user' && importedHistory)) &&
-        typeof message.content === 'string' &&
-        message.content.includes(COMPACTED_CONVERSATION_STATE_MARKER)
-    )
+    .filter(isCompactionSummary)
     .reduce((total, message) => total + estimateTokensForStreamContent(message.content), 0);
   const latestPreparedUserMessage = [...params.preparedMessages]
     .reverse()
@@ -2173,6 +2168,22 @@ export const estimateConversationFootprint = (
   };
 };
 
+const classifyAfterCompaction = (footprint: ContextFootprint): ContextFootprint => {
+  const { threshold, reason } = resolveThreshold(
+    footprint.usableContextRatio,
+    footprint.hiddenContextRatio,
+    footprint.toolTurnCount,
+    'after_compaction',
+    DEFAULT_THRESHOLDS,
+    footprint.isHardStop
+  );
+  return {
+    ...footprint,
+    threshold,
+    reason: footprint.reason === 'model_window_shrank' ? footprint.reason : reason,
+  };
+};
+
 const buildCompactionState = async (params: {
   orderedMessages: ChatMessage[];
   citations: Citation[];
@@ -2183,15 +2194,11 @@ const buildCompactionState = async (params: {
   inputLimitTokens?: number;
   outputLimitTokens?: number;
   contextLimitSource?: ModelContextLimitSource;
-  isContextLimitAuthoritative?: boolean;
-  contextLimitConfidence?: ModelContextLimitConfidence;
-  contextLimitWarning?: string;
   providerType?: string | null;
   providerId?: string | null;
   baseUrl?: string | null;
   modelId?: string | null;
-  estimateSerializedPayloadTokens?: (messages: StreamMessage[]) => number | null | undefined;
-  countProviderInputItems?: boolean;
+  getEstimatedTokensBefore: () => number;
   budgetPolicy?: ContextBudgetPolicy;
   currentCompactionState?: ConversationCompactionState | null;
   prunedToolContextMessageIds?: string[];
@@ -2319,28 +2326,7 @@ const buildCompactionState = async (params: {
     interestingSourcePassageIds: interestingSourcePassages.map(
       (citation) => citation.id
     ),
-    estimatedTokensBefore: estimateConversationFootprint({
-      systemMessage: params.systemMessage,
-      preparedMessages: params.preparedMessages,
-      orderedMessages: params.orderedMessages,
-      citations: params.citations,
-      toolDefinitions: params.toolDefinitions,
-      modelContextWindowTokens: params.modelContextWindowTokens,
-      inputLimitTokens: params.inputLimitTokens,
-      outputLimitTokens: params.outputLimitTokens,
-      contextLimitSource: params.contextLimitSource,
-      isContextLimitAuthoritative: params.isContextLimitAuthoritative,
-      contextLimitConfidence: params.contextLimitConfidence,
-      contextLimitWarning: params.contextLimitWarning,
-      providerType: params.providerType,
-      providerId: params.providerId,
-      baseUrl: params.baseUrl,
-      modelId: params.modelId,
-      estimateSerializedPayloadTokens: params.estimateSerializedPayloadTokens,
-      countProviderInputItems: params.countProviderInputItems,
-      budgetPolicy: params.budgetPolicy,
-      mode: params.compactionKind ?? 'blocking',
-    }).totalEstimatedTokens,
+    estimatedTokensBefore: params.getEstimatedTokensBefore(),
     estimatedTokensAfter: 0,
     fingerprint: '',
     version: SOURCE_PASSAGE_VERSION,
@@ -2394,31 +2380,10 @@ export const maybeCompactConversation = async (
   const estimateFootprint = (
     preparedMessages: StreamMessage[],
     mode: CompactionMode
-  ): ContextFootprint => estimateConversationFootprint({
-    systemMessage: params.systemMessage,
-    preparedMessages,
-    orderedMessages: params.orderedMessages,
-    citations: params.citations,
-    toolDefinitions: params.toolDefinitions,
-    modelContextWindowTokens: params.modelContextWindowTokens,
-    inputLimitTokens: params.inputLimitTokens,
-    outputLimitTokens: params.outputLimitTokens,
-    contextLimitSource: params.contextLimitSource,
-    isContextLimitAuthoritative: params.isContextLimitAuthoritative,
-    contextLimitConfidence: params.contextLimitConfidence,
-    contextLimitWarning: params.contextLimitWarning,
-    previousModelContextWindowTokens: params.previousModelContextWindowTokens,
-    providerType: params.providerType,
-    providerId: params.providerId,
-    baseUrl: params.baseUrl,
-    modelId: params.modelId,
-    estimateSerializedPayloadTokens: params.estimateSerializedPayloadTokens,
-    countProviderInputItems: params.countProviderInputItems,
-    mode,
-    budgetPolicy: params.budgetPolicy,
-  });
+  ): ContextFootprint => estimateConversationFootprint({ ...params, preparedMessages, mode });
 
-  const footprintBefore = estimateFootprint(params.preparedMessages, params.mode);
+  const footprintBefore =
+    params.preflightFootprint ?? estimateFootprint(params.preparedMessages, params.mode);
   const retainedRecentTokenBudget = resolveRetainedRecentContextBudget(
     footprintBefore.usableContextTokens,
     params.budgetPolicy?.preserveRecentTokens
@@ -2454,7 +2419,10 @@ export const maybeCompactConversation = async (
   let compactionPass = resolveInitialCompactionPass(params.mode, params.forcePrune);
   let pruned = runPass(compactionPass);
   let preparedMessages = pruned.messages;
-  const footprintAfterPruning = estimateFootprint(preparedMessages, params.mode);
+  // The report includes both tool replacements and provider input changes.
+  const footprintAfterPruning = pruned.prunedMessageIds.length === 0
+    ? footprintBefore
+    : estimateFootprint(preparedMessages, params.mode);
 
   const validCurrentState = validateCompactionState(
     params.currentCompactionState,
@@ -2536,7 +2504,9 @@ export const maybeCompactConversation = async (
     activeState
   );
 
-  let footprintAfter = estimateFootprint(messages.slice(1), 'after_compaction');
+  let footprintAfter = activeState
+    ? estimateFootprint(messages.slice(1), 'after_compaction')
+    : classifyAfterCompaction(footprintAfterPruning);
 
   const compactionAllowed =
     explicitCompactionRequested ||
@@ -2581,15 +2551,11 @@ export const maybeCompactConversation = async (
       inputLimitTokens: params.inputLimitTokens,
       outputLimitTokens: params.outputLimitTokens,
       contextLimitSource: params.contextLimitSource,
-      isContextLimitAuthoritative: params.isContextLimitAuthoritative,
-      contextLimitConfidence: params.contextLimitConfidence,
-      contextLimitWarning: params.contextLimitWarning,
       providerType: params.providerType,
       providerId: params.providerId,
       baseUrl: params.baseUrl,
       modelId: params.modelId,
-      estimateSerializedPayloadTokens: params.estimateSerializedPayloadTokens,
-      countProviderInputItems: params.countProviderInputItems,
+      getEstimatedTokensBefore: () => footprintAfterPruning.totalEstimatedTokens,
       budgetPolicy: params.budgetPolicy,
       currentCompactionState: params.forceCompaction ? null : activeState,
       prunedToolContextMessageIds: pruned.prunedMessageIds,
@@ -2681,15 +2647,11 @@ export const maybeCompactConversation = async (
       inputLimitTokens: params.inputLimitTokens,
       outputLimitTokens: params.outputLimitTokens,
       contextLimitSource: params.contextLimitSource,
-      isContextLimitAuthoritative: params.isContextLimitAuthoritative,
-      contextLimitConfidence: params.contextLimitConfidence,
-      contextLimitWarning: params.contextLimitWarning,
       providerType: params.providerType,
       providerId: params.providerId,
       baseUrl: params.baseUrl,
       modelId: params.modelId,
-      estimateSerializedPayloadTokens: params.estimateSerializedPayloadTokens,
-      countProviderInputItems: params.countProviderInputItems,
+      getEstimatedTokensBefore: () => estimateFootprint(preparedMessages, params.mode).totalEstimatedTokens,
       budgetPolicy: params.budgetPolicy,
       currentCompactionState: null,
       prunedToolContextMessageIds: pruned.prunedMessageIds,

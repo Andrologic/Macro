@@ -33,7 +33,8 @@ export function SpeechProviderEditor({ provider, onClose }: Props) {
   });
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [invalidUrl, setInvalidUrl] = useState(false);
+  const [failure, setFailure] = useState<'url' | { message: string; detail?: string } | null>(null);
+  const invalidUrl = failure === 'url';
   const canDelete = provider && provider.id !== 'openai-speech';
   const dialog = useContext(DialogContext);
   useEffect(() => dialog?.registerEscapeHandler(() => {
@@ -45,14 +46,15 @@ export function SpeechProviderEditor({ provider, onClose }: Props) {
     const { apiKey, removeApiKey, name, model, ...fields } = draft;
     const baseUrl = draft.baseUrl.trim().replace(/\/+$/, '');
     if (!name.trim() || !model.trim() || !baseUrl) {
-      notify.error(t('speech.settings.validation', 'Name, address and model are required.'));
+      setFailure({ message: t('speech.settings.validation', 'Name, address and model are required.') });
       return;
     }
     if (!isSecureProviderEndpoint(baseUrl) || /[?#]/.test(baseUrl)
       || (new URL(baseUrl).protocol === 'http:' && !draft.isLocal)) {
-      setInvalidUrl(true);
+      setFailure('url');
       return;
     }
+    setFailure(null);
     setBusy(true);
     try {
       const input = {
@@ -64,8 +66,9 @@ export function SpeechProviderEditor({ provider, onClose }: Props) {
       notify.success(t('speech.settings.saved', 'Transcription service saved.'));
       onClose();
     } catch (error) {
-      notify.error(t('speech.settings.saveFailed', 'Could not save the service.'), {
-        description: error instanceof Error ? error.message : undefined,
+      setFailure({
+        message: t('speech.settings.saveFailed', 'Could not save the service.'),
+        detail: error instanceof Error ? error.message : undefined,
       });
     } finally {
       setBusy(false);
@@ -74,14 +77,16 @@ export function SpeechProviderEditor({ provider, onClose }: Props) {
 
   const remove = async () => {
     if (!canDelete || busy) return;
+    setFailure(null);
     setBusy(true);
     try {
       await deleteProvider(provider.id);
       notify.success(t('speech.settings.deleted', 'Transcription service deleted.'));
       onClose();
     } catch (error) {
-      notify.error(t('speech.settings.deleteFailed', 'Could not delete the service.'), {
-        description: error instanceof Error ? error.message : undefined,
+      setFailure({
+        message: t('speech.settings.deleteFailed', 'Could not delete the service.'),
+        detail: error instanceof Error ? error.message : undefined,
       });
     } finally {
       setBusy(false);
@@ -114,7 +119,7 @@ export function SpeechProviderEditor({ provider, onClose }: Props) {
                     ? { baseUrl: 'https://api.deepgram.com', model: 'nova-3' }
                     : { baseUrl: '', model: 'whisper-1' };
                   setDraft({ ...draft, providerType, ...(!provider && defaults) });
-                  setInvalidUrl(false);
+                  setFailure(null);
                 }}
               >
                 <option value="openai-compatible">{t('providers.types.openaiCompatible', 'OpenAI Compatible')}</option>
@@ -134,7 +139,7 @@ export function SpeechProviderEditor({ provider, onClose }: Props) {
               aria-describedby={invalidUrl ? 'speech-url-error' : undefined}
               onChange={event => {
                 setDraft({ ...draft, baseUrl: event.target.value });
-                setInvalidUrl(false);
+                setFailure(null);
               }} />
             {invalidUrl && (
               <span role="alert" id="speech-url-error" className="block text-xs text-destructive">
@@ -163,7 +168,7 @@ export function SpeechProviderEditor({ provider, onClose }: Props) {
               <Switch id="speech-keyless" checked={draft.isLocal} className="aria-[checked=false]:bg-foreground/30"
                 onCheckedChange={isLocal => {
                   setDraft({ ...draft, isLocal });
-                  setInvalidUrl(false);
+                  setFailure(null);
                 }} />
             </div>
             <div className="settings-row min-h-14">
@@ -173,6 +178,12 @@ export function SpeechProviderEditor({ provider, onClose }: Props) {
             </div>
           </div>
         </fieldset>
+        {failure && failure !== 'url' && (
+          <div role="alert" className="break-words text-sm text-destructive">
+            {failure.message}
+            {failure.detail && failure.detail !== failure.message && <p>{failure.detail}</p>}
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-end gap-2">
           {canDelete && (
             <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmDelete(true)}

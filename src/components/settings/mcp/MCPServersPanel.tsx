@@ -1,7 +1,7 @@
 import { CircleCheck, CircleDashed, Globe, List, LoaderCircle, Pencil, ServerOff, Terminal, TriangleAlert } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MCPServer } from '../../../types';
+import type { MCPServer, MCPTool } from '../../../types';
 import {
   formatMCPArgsForEdit,
   getMCPServerLocation,
@@ -60,10 +60,21 @@ export const getMCPErrorAction = (
   return 'retry';
 };
 
-function MCPToolCatalog({ server, onClose }: { server: MCPServer; onClose: () => void }) {
+const toolSearchFields = (tool: MCPTool) => [tool.name, tool.description];
+
+function MCPToolCatalog({ server, searchQuery, onClose }: {
+  server: MCPServer;
+  searchQuery: string;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
-  const [query, setQuery] = useState('');
-  const items = server.tools?.filter(tool => matchesSettingsSearch(query, tool.name, tool.description)) ?? [];
+  const [initialQuery] = useState(() =>
+    server.tools?.some(tool => matchesSettingsSearch(searchQuery, ...toolSearchFields(tool)))
+      ? searchQuery.trim()
+      : ''
+  );
+  const [query, setQuery] = useState(initialQuery);
+  const items = server.tools?.filter(tool => matchesSettingsSearch(query, ...toolSearchFields(tool))) ?? [];
   const title = t('tools.mcp.catalog', 'Tools from {{name}}', { name: server.name });
   return (
     <Dialog title={title} onClose={onClose} closeOnBackdropClick
@@ -74,7 +85,7 @@ function MCPToolCatalog({ server, onClose }: { server: MCPServer; onClose: () =>
           <Icon name="x" size={16} />
         </Button>
       </div>
-      {(server.tools?.length ?? 0) > 8 && (
+      {(initialQuery || (server.tools?.length ?? 0) > 8) && (
         <SearchBar className="h-9 shrink-0 bg-background" value={query} onChange={setQuery}
           placeholder={t('tools.mcp.searchTools', 'Search tools…')} />
       )}
@@ -97,6 +108,7 @@ function MCPToolCatalog({ server, onClose }: { server: MCPServer; onClose: () =>
 }
 
 interface RowProps {
+  searchQuery: string;
   server: MCPServer;
   onEdit: (server: MCPServer) => void;
   onRefresh: (serverId: string) => Promise<void>;
@@ -107,7 +119,7 @@ interface RowProps {
 const needsAttention = (server: MCPServer) => server.config?.enabled === true &&
   Boolean(server.status !== 'online' || server.lastError || server.lastErrorCode);
 
-function MCPServerRow({ server, onEdit, onRefresh, onToggle, onAuthorize }: RowProps) {
+function MCPServerRow({ server, searchQuery, onEdit, onRefresh, onToggle, onAuthorize }: RowProps) {
   const { t } = useTranslation();
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [pending, setPending] = useState<'check' | 'connect' | 'toggle' | null>(null);
@@ -178,7 +190,7 @@ function MCPServerRow({ server, onEdit, onRefresh, onToggle, onAuthorize }: RowP
           {error}
         </p>
       )}
-      {catalogOpen && <MCPToolCatalog server={server} onClose={() => setCatalogOpen(false)} />}
+      {catalogOpen && <MCPToolCatalog server={server} searchQuery={searchQuery} onClose={() => setCatalogOpen(false)} />}
     </li>
   );
 }
@@ -213,7 +225,7 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
         server.category,
         server.transport?.type,
         getMCPServerLocation(server),
-        ...(server.tools ?? []).map(tool => tool.name),
+        ...(server.tools ?? []).flatMap(toolSearchFields),
       )
     );
   }, [servers, searchQuery, attentionOnly]);
@@ -378,6 +390,8 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
               ...(oauthClientSecretRef ? { clientSecretRef: oauthClientSecretRef } : {}),
             }
           : undefined,
+      // Replacing a stored secret can leave its reference unchanged.
+      ...(useOAuth && draft.oauthClientSecret ? { tools: [], discoveredAt: null } : {}),
       status: existing?.status === 'online' ? 'offline' : existing?.status ?? 'offline',
       lastError: null,
       lastErrorCode: null,
@@ -536,7 +550,7 @@ export const MCPServersPanel: React.FC<MCPServersPanelProps> = ({
       {filteredServers.length > 0 ? (
         <ul className="settings-group">
           {filteredServers.map(server => (
-            <MCPServerRow key={server.id} server={server}
+            <MCPServerRow key={server.id} server={server} searchQuery={searchQuery}
               onEdit={beginEditServer}
               onRefresh={refreshServer}
               onToggle={toggleServer}

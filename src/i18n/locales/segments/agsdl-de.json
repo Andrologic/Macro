@@ -328,6 +328,7 @@
     "checksTitle": "Prüfungen, die Macro selbst ausführt",
     "addressesTitle": "Externe Adressen, die der Blueprint erreichen kann",
     "systemsFailed": "Macro konnte Ihre Blueprints nicht auflisten.",
+    "partialCatalog": "Einige Blueprints oder Versionen konnten nicht geladen werden.",
     "noSystems": "Kein Blueprint ist startbereit. Speichern Sie zuerst eine Version in Architect.",
     "noVersionShort": "keine Version",
     "chooseSystem": "Blueprint auswählen",
@@ -1705,6 +1706,7 @@
       "date": "Tag",
       "time": "Uhrzeit",
       "past": "Wählen Sie einen Zeitpunkt in der Zukunft.",
+      "invalidTime": "Diese Uhrzeit gibt es an diesem Tag in Ihrer Zeitzone nicht. Wählen Sie eine andere Uhrzeit.",
       "deadlineWarning": "Die Antwortfrist dieser Anfrage endet am {{time}}, vor Ende der Zurückstellung. Ohne Antwort bis dahin läuft sie ab."
     },
     "deleteDialog": {
@@ -2146,12 +2148,10 @@
       "downloadFailed": "Der Download ist fehlgeschlagen"
     },
     "saveVersion": {
-      "title": "Version {{number}} speichern",
-      "action": "Version {{number}} speichern",
       "notePlaceholder": "Was sich in dieser Version ändert …",
       "checking": "Blueprint wird geprüft…",
       "oldFormat": "Dieser Blueprint liegt in einem älteren Format vor",
-      "convertNotice": "Macro aktualisiert es, um Version {{number}} zu erstellen. Der Entwurf wird gleichzeitig umgewandelt; bereits gespeicherte Versionen bleiben unverändert.",
+      "convertNotice": "Macro aktualisiert ihn, um eine neue Version zu erstellen. Der Entwurf wird gleichzeitig konvertiert. Bereits gespeicherte Versionen bleiben unverändert.",
       "convertDetails": "AgSDL 0.3.0 → 0.4.0.",
       "cannotConvert": "Diese Version kann nicht gespeichert werden",
       "cannotSave": "Der Blueprint enthält Fehler",

@@ -24,10 +24,51 @@ const MAX_SSE_BUFFER_BYTES: usize = 1_048_576;
 #[derive(Debug, Default, Clone)]
 struct StreamingCompletionAccumulator {
     output_text: String,
-    tool_calls: Vec<AiToolCall>,
     output_items: Vec<Value>,
     response_id: Option<String>,
     reasoning_summary: String,
+}
+
+impl StreamingCompletionAccumulator {
+    fn finish(self, request_id: String, terminal: &Value) -> Result<AiStreamDoneEvent, String> {
+        let items = canonical_output_items(
+            extract_completed_items(terminal)
+                .map(Vec::as_slice)
+                .unwrap_or_default(),
+            self.output_items,
+        );
+        let tool_calls = extract_completed_tool_calls(&items)?;
+        let provider_input_items =
+            optional_output_items(normalize_provider_input_items_for_replay(&items)?);
+        let reason = if terminal["type"] == "response.completed" {
+            "completed"
+        } else {
+            extract_incomplete_reason(terminal)
+        };
+
+        Ok(AiStreamDoneEvent {
+            usage: crate::ai::types::AiTokenUsage::from_provider(&terminal["response"]["usage"]),
+            request_id,
+            output_text: select_best_output_text(
+                extract_completed_output_text(terminal),
+                &self.output_text,
+            ),
+            visible_text: None,
+            tool_calls,
+            response_id: extract_response_id(terminal).or(self.response_id),
+            output_items: optional_output_items(items),
+            provider_input_items,
+            provider_turn_state: None,
+            reasoning_summary: select_best_optional_text(
+                extract_completed_reasoning_summary(terminal),
+                &self.reasoning_summary,
+            ),
+            tool_traces: None,
+            hidden_context: None,
+            accepted_submission_ids: None,
+            completion_reason: Some(reason.to_string()),
+        })
+    }
 }
 
 pub(crate) async fn stream_chat(
@@ -144,14 +185,12 @@ async fn stream_chat_inner(
         };
         let chunk = chunk.map_err(|error| format!("Failed to read ChatGPT stream: {}", error))?;
         let mut completed = false;
-        let terminal = process_sse_events_until_terminal(parser.push(&chunk)?, |event| {
-            if !emitted_first_provider_event {
-                emitted_first_provider_event = true;
-                timeline.emit("first_provider_event");
-            }
-            if is_sse_done_marker(event) {
-                return Ok(true);
-            }
+        let events = parser.push(&chunk)?;
+        if !emitted_first_provider_event && !events.is_empty() {
+            emitted_first_provider_event = true;
+            timeline.emit("first_provider_event");
+        }
+        let terminal = process_sse_events_until_terminal(events, |event| {
             completed = process_sse_event(
                 &app_handle,
                 &request,
@@ -172,14 +211,11 @@ async fn stream_chat_inner(
 
     if !saw_terminal {
         let mut completed = false;
-        let _terminal = process_sse_events_until_terminal(parser.finish()?, |event| {
-            if !emitted_first_provider_event {
-                emitted_first_provider_event = true;
-                timeline.emit("first_provider_event");
-            }
-            if is_sse_done_marker(event) {
-                return Ok(true);
-            }
+        let events = parser.finish()?;
+        if !emitted_first_provider_event && !events.is_empty() {
+            timeline.emit("first_provider_event");
+        }
+        let _terminal = process_sse_events_until_terminal(events, |event| {
             completed = process_sse_event(
                 &app_handle,
                 &request,
@@ -196,29 +232,9 @@ async fn stream_chat_inner(
     if !saw_completed {
         attempt.uncertain().await?;
         timeline.emit("done");
-        let provider_input_items = optional_output_items(
-            normalize_provider_input_items_for_replay(&completion_accumulator.output_items)?,
-        );
+        let done = completion_accumulator.finish(request.request_id, &Value::Null)?;
         app_handle
-            .emit(
-                "ai:done",
-                AiStreamDoneEvent {
-                    usage: None,
-                    request_id: request.request_id,
-                    output_text: completion_accumulator.output_text,
-                    visible_text: None,
-                    tool_calls: completion_accumulator.tool_calls,
-                    response_id: completion_accumulator.response_id,
-                    output_items: optional_output_items(completion_accumulator.output_items),
-                    provider_input_items,
-                    provider_turn_state: None,
-                    reasoning_summary: optional_text(completion_accumulator.reasoning_summary),
-                    tool_traces: None,
-                    hidden_context: None,
-                    accepted_submission_ids: None,
-                    completion_reason: Some("incomplete".to_string()),
-                },
-            )
+            .emit("ai:done", done)
             .map_err(|error| error.to_string())?;
     }
 
@@ -476,20 +492,11 @@ impl SseParser {
 fn process_sse_event(
     app_handle: &AppHandle,
     request: &AiChatRequest,
-    raw_event: &str,
+    value: Value,
     completion_accumulator: &mut StreamingCompletionAccumulator,
     started_at: Instant,
     emitted_first_token: &mut bool,
 ) -> Result<bool, String> {
-    let Some(payload) = extract_sse_data(raw_event) else {
-        return Ok(false);
-    };
-    if payload == "[DONE]" {
-        return Ok(false);
-    }
-
-    let value: Value = serde_json::from_str(&payload)
-        .map_err(|error| format!("Invalid SSE payload: {}", error))?;
     if let Some(response_id) = extract_response_id(&value) {
         completion_accumulator.response_id = Some(response_id);
     }
@@ -550,51 +557,16 @@ fn process_sse_event(
                     &mut completion_accumulator.reasoning_summary,
                     &extract_reasoning_summary_from_output_item(item),
                 );
-                if let Some(tool_call) = extract_function_call_from_output_item(item)? {
-                    upsert_tool_call(&mut completion_accumulator.tool_calls, tool_call);
-                }
             }
             Ok(false)
         }
         "response.function_call_arguments.done" => {
-            if let Some(tool_call) = extract_function_call_from_arguments_done(&value)? {
-                upsert_output_item(
-                    &mut completion_accumulator.output_items,
-                    json!({
-                        "type": "function_call",
-                        "call_id": tool_call.id.clone(),
-                        "name": tool_call.function.name.clone(),
-                        "arguments": tool_call.function.arguments.clone(),
-                    }),
-                );
-                upsert_tool_call(&mut completion_accumulator.tool_calls, tool_call);
-            }
+            accumulate_arguments_done(&mut completion_accumulator.output_items, &value)?;
             Ok(false)
         }
-        "response.completed" => {
-            let output_text = select_best_output_text(
-                extract_completed_output_text(&value),
-                &completion_accumulator.output_text,
-            );
-            let reasoning_summary = select_best_optional_text(
-                extract_completed_reasoning_summary(&value),
-                &completion_accumulator.reasoning_summary,
-            );
-            let tool_calls = merge_tool_calls(
-                extract_completed_tool_calls(&value)?,
-                &completion_accumulator.tool_calls,
-            );
-            let output_items = select_best_output_items(
-                extract_completed_items(&value).cloned(),
-                &completion_accumulator.output_items,
-            );
-            let provider_input_items = output_items
-                .as_ref()
-                .map(|items| normalize_provider_input_items_for_replay(items))
-                .transpose()?
-                .and_then(optional_output_items);
-            let response_id =
-                extract_response_id(&value).or_else(|| completion_accumulator.response_id.clone());
+        "response.completed" | "response.incomplete" => {
+            let done = std::mem::take(completion_accumulator)
+                .finish(request.request_id.clone(), &value)?;
             emit_timeline(
                 app_handle,
                 &request.request_id,
@@ -604,85 +576,7 @@ fn process_sse_event(
                 "done",
             );
             app_handle
-                .emit(
-                    "ai:done",
-                    AiStreamDoneEvent {
-                        usage: crate::ai::types::AiTokenUsage::from_provider(
-                            &value["response"]["usage"],
-                        ),
-                        request_id: request.request_id.to_string(),
-                        output_text,
-                        visible_text: None,
-                        tool_calls,
-                        response_id,
-                        output_items,
-                        provider_input_items,
-                        provider_turn_state: None,
-                        reasoning_summary,
-                        tool_traces: None,
-                        hidden_context: None,
-                        accepted_submission_ids: None,
-                        completion_reason: Some("completed".to_string()),
-                    },
-                )
-                .map_err(|error| error.to_string())?;
-            Ok(true)
-        }
-        "response.failed" => Err(extract_stream_error(&value)),
-        "response.incomplete" => {
-            let output_text = select_best_output_text(
-                extract_completed_output_text(&value),
-                &completion_accumulator.output_text,
-            );
-            let reasoning_summary = select_best_optional_text(
-                extract_completed_reasoning_summary(&value),
-                &completion_accumulator.reasoning_summary,
-            );
-            let tool_calls = merge_tool_calls(
-                extract_completed_tool_calls(&value)?,
-                &completion_accumulator.tool_calls,
-            );
-            let output_items = select_best_output_items(
-                extract_completed_items(&value).cloned(),
-                &completion_accumulator.output_items,
-            );
-            let provider_input_items = output_items
-                .as_ref()
-                .map(|items| normalize_provider_input_items_for_replay(items))
-                .transpose()?
-                .and_then(optional_output_items);
-            let response_id =
-                extract_response_id(&value).or_else(|| completion_accumulator.response_id.clone());
-            emit_timeline(
-                app_handle,
-                &request.request_id,
-                &request.provider_id,
-                "chatgpt",
-                started_at,
-                "done",
-            );
-            app_handle
-                .emit(
-                    "ai:done",
-                    AiStreamDoneEvent {
-                        usage: crate::ai::types::AiTokenUsage::from_provider(
-                            &value["response"]["usage"],
-                        ),
-                        request_id: request.request_id.to_string(),
-                        output_text,
-                        visible_text: None,
-                        tool_calls,
-                        response_id,
-                        output_items,
-                        provider_input_items,
-                        provider_turn_state: None,
-                        reasoning_summary,
-                        tool_traces: None,
-                        hidden_context: None,
-                        accepted_submission_ids: None,
-                        completion_reason: Some(extract_incomplete_reason(&value).to_string()),
-                    },
-                )
+                .emit("ai:done", done)
                 .map_err(|error| error.to_string())?;
             Ok(true)
         }
@@ -690,16 +584,23 @@ fn process_sse_event(
     }
 }
 
-fn is_sse_done_marker(raw_event: &str) -> bool {
-    extract_sse_data(raw_event).as_deref() == Some("[DONE]")
-}
-
 fn process_sse_events_until_terminal<F>(events: Vec<String>, mut process: F) -> Result<bool, String>
 where
-    F: FnMut(&str) -> Result<bool, String>,
+    F: FnMut(Value) -> Result<bool, String>,
 {
     for event in events {
-        if process(&event)? {
+        let Some(payload) = extract_sse_data(&event) else {
+            continue;
+        };
+        if payload == "[DONE]" {
+            return Ok(true);
+        }
+        let value: Value = serde_json::from_str(&payload)
+            .map_err(|error| format!("Invalid SSE payload: {}", error))?;
+        if matches!(value["type"].as_str(), Some("error" | "response.failed")) {
+            return Err(extract_stream_error(&value));
+        }
+        if process(value)? {
             return Ok(true);
         }
     }
@@ -1272,38 +1173,21 @@ pub(super) fn extract_response_id(payload: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
-fn extract_completed_tool_calls(payload: &Value) -> Result<Vec<AiToolCall>, String> {
-    let Some(items) = extract_completed_items(payload) else {
-        return Ok(Vec::new());
-    };
-
+fn extract_completed_tool_calls(items: &[Value]) -> Result<Vec<AiToolCall>, String> {
     let mut tool_calls = Vec::new();
     for item in items {
         if item.get("type").and_then(Value::as_str) != Some("function_call") {
             continue;
         }
 
-        let call_id = item
-            .get("call_id")
-            .and_then(Value::as_str)
-            .ok_or_else(|| "Function call item is missing call_id.".to_string())?;
-        let name = item
-            .get("name")
-            .and_then(Value::as_str)
-            .ok_or_else(|| "Function call item is missing name.".to_string())?;
-        let arguments = item
-            .get("arguments")
-            .and_then(Value::as_str)
-            .unwrap_or("{}");
-
-        tool_calls.push(AiToolCall {
-            id: call_id.to_string(),
-            kind: "function".to_string(),
-            function: AiToolCallFunction {
-                name: name.to_string(),
-                arguments: arguments.to_string(),
-            },
-        });
+        // A terminal call must have a call_id. Only streamed items may
+        // fall back to their item ID during reconciliation.
+        if item["call_id"].as_str().is_none() {
+            return Err("Function call item is missing call_id.".to_string());
+        }
+        if let Some(call) = extract_function_call_from_output_item(item)? {
+            tool_calls.push(call);
+        }
     }
 
     Ok(tool_calls)
@@ -1340,29 +1224,40 @@ pub(super) fn extract_function_call_from_output_item(
     }))
 }
 
-fn extract_function_call_from_arguments_done(value: &Value) -> Result<Option<AiToolCall>, String> {
-    let name = match value.get("name").and_then(Value::as_str) {
-        Some(name) if !name.trim().is_empty() => name,
-        _ => return Ok(None),
+fn accumulate_arguments_done(items: &mut Vec<Value>, event: &Value) -> Result<(), String> {
+    let Some(name) = event
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.trim().is_empty())
+    else {
+        return Ok(());
     };
-    let call_id = value
+    let item_id = event.get("item_id").and_then(Value::as_str);
+    let call_id = event
         .get("call_id")
-        .or_else(|| value.get("item_id"))
         .and_then(Value::as_str)
+        .or(item_id)
         .ok_or_else(|| "Function call arguments event is missing call_id.".to_string())?;
-    let arguments = value
-        .get("arguments")
-        .and_then(Value::as_str)
-        .unwrap_or("{}");
-
-    Ok(Some(AiToolCall {
-        id: call_id.to_string(),
-        kind: "function".to_string(),
-        function: AiToolCallFunction {
-            name: name.to_string(),
-            arguments: arguments.to_string(),
-        },
-    }))
+    let mut item = json!({
+        "type": "function_call",
+        "call_id": call_id,
+        "name": name,
+        "arguments": event.get("arguments").and_then(Value::as_str).unwrap_or("{}"),
+    });
+    if let Some(id) = item_id {
+        item["id"] = json!(id);
+    }
+    // A late arguments event must not replace an already resolved output item.
+    if let Some(existing) = items.iter().find(|existing| {
+        same_function_call(existing, &item) && resolved_call_id(existing).is_some()
+    }) {
+        item = existing.clone();
+        if let Some(id) = item_id.filter(|_| item.get("id").is_none()) {
+            item["id"] = json!(id);
+        }
+    }
+    upsert_output_item(items, item);
+    Ok(())
 }
 
 fn merge_output_text(current: &mut String, candidate: &str) {
@@ -1414,14 +1309,6 @@ fn select_best_optional_text(primary: Option<String>, fallback: &str) -> Option<
     optional_text(merged)
 }
 
-fn select_best_output_items(primary: Option<Vec<Value>>, fallback: &[Value]) -> Option<Vec<Value>> {
-    if let Some(primary) = primary.filter(|items| !items.is_empty()) {
-        return Some(primary);
-    }
-
-    optional_output_items(fallback.to_vec())
-}
-
 fn optional_text(value: String) -> Option<String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
@@ -1439,52 +1326,96 @@ fn optional_output_items(value: Vec<Value>) -> Option<Vec<Value>> {
     }
 }
 
-fn output_item_identity(item: &Value) -> Option<String> {
-    let kind = item.get("type").and_then(Value::as_str).unwrap_or("item");
-
+fn output_item_identity(item: &Value) -> Option<&str> {
     item.get("id")
         .or_else(|| item.get("call_id"))
         .or_else(|| item.get("item_id"))
         .and_then(Value::as_str)
-        .map(|identifier| format!("{}:{}", kind, identifier))
 }
 
-fn upsert_output_item(output_items: &mut Vec<Value>, item: Value) {
-    if let Some(identity) = output_item_identity(&item) {
-        if let Some(existing) = output_items
-            .iter_mut()
-            .find(|existing| output_item_identity(existing).as_deref() == Some(identity.as_str()))
-        {
-            *existing = item;
-            return;
+fn same_output_item(left: &Value, right: &Value) -> bool {
+    left["type"] == right["type"]
+        && (same_function_call(left, right)
+            || match output_item_identity(left) {
+                Some(id) => output_item_identity(right) == Some(id),
+                None => left == right,
+            })
+}
+
+fn same_function_call(left: &Value, right: &Value) -> bool {
+    left["type"] == "function_call"
+        && right["type"] == "function_call"
+        && ["id", "call_id"].iter().any(|key| {
+            left[*key]
+                .as_str()
+                .is_some_and(|id| right[*key].as_str() == Some(id))
+        })
+}
+
+fn resolved_call_id(item: &Value) -> Option<&str> {
+    item["call_id"]
+        .as_str()
+        .filter(|id| Some(*id) != item["id"].as_str())
+}
+
+fn preserve_resolved_call_id(item: &mut Value, fallback: &Value) {
+    if item["type"] == "function_call" && resolved_call_id(item).is_none() {
+        if let Some(id) = resolved_call_id(fallback) {
+            item["call_id"] = json!(id);
         }
     }
+}
 
-    if output_items.iter().all(|existing| existing != &item) {
+fn upsert_output_item(output_items: &mut Vec<Value>, mut item: Value) {
+    let Some(index) = output_items
+        .iter()
+        .position(|existing| same_output_item(existing, &item))
+    else {
         output_items.push(item);
-    }
-}
-
-fn upsert_tool_call(tool_calls: &mut Vec<AiToolCall>, tool_call: AiToolCall) {
-    if let Some(existing) = tool_calls
-        .iter_mut()
-        .find(|existing| existing.id == tool_call.id)
-    {
-        *existing = tool_call;
         return;
-    }
+    };
 
-    tool_calls.push(tool_call);
-}
-
-fn merge_tool_calls(primary: Vec<AiToolCall>, fallback: &[AiToolCall]) -> Vec<AiToolCall> {
-    let mut merged = primary;
-    for tool_call in fallback {
-        if merged.iter().all(|existing| existing.id != tool_call.id) {
-            merged.push(tool_call.clone());
+    preserve_resolved_call_id(&mut item, &output_items[index]);
+    // An item carrying both IDs can join two previously separate events.
+    if item["type"] == "function_call" {
+        for next in (index + 1..output_items.len()).rev() {
+            if same_function_call(&output_items[next], &item) {
+                output_items.remove(next);
+            }
         }
     }
-    merged
+    output_items[index] = item;
+}
+
+fn canonical_output_items(completed: &[Value], streamed: Vec<Value>) -> Vec<Value> {
+    let mut items = completed.to_vec();
+    // Keep terminal order and place each stream-only item before its next shared
+    // neighbour. With no shared neighbour, append it in stream order.
+    let mut insert_at = items.len();
+    for mut item in streamed.into_iter().rev() {
+        if let Some(index) = items
+            .iter()
+            .position(|other| same_output_item(other, &item))
+        {
+            insert_at = index;
+            preserve_resolved_call_id(&mut items[index], &item);
+        } else {
+            if item["type"] == "function_call" && item.get("call_id").is_none() {
+                item["call_id"] = item["id"].clone();
+            }
+            items.insert(insert_at, item);
+        }
+    }
+
+    let mut canonical = Vec::with_capacity(items.len());
+    for item in items {
+        if output_item_identity(&item).is_some() {
+            upsert_output_item(&mut canonical, item);
+        } else {
+            canonical.push(item);
+        }
+    }
+    canonical
 }
 
 fn build_response_content_items(
@@ -1572,21 +1503,169 @@ fn content_to_plain_text(content: &AiChatMessageContent) -> String {
 }
 
 fn extract_stream_error(payload: &Value) -> String {
-    payload
-        .get("response")
-        .and_then(|response| response.get("error"))
-        .and_then(|error| error.get("message").or_else(|| error.get("code")))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .unwrap_or_else(|| "ChatGPT stream failed.".to_string())
+    let nested = &payload["response"]["error"];
+    let error = &payload["error"];
+    [
+        &nested["message"],
+        &error["message"],
+        &payload["message"],
+        error,
+        &nested["code"],
+        &error["code"],
+        &payload["code"],
+    ]
+    .into_iter()
+    .filter_map(Value::as_str)
+    .find(|message| !message.trim().is_empty())
+    .map(super::types::bounded_error_message)
+    .unwrap_or_else(|| "ChatGPT stream failed.".to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        extract_incomplete_reason, is_sse_done_marker, process_sse_events_until_terminal, SseParser,
+        accumulate_arguments_done, build_responses_request, extract_incomplete_reason,
+        process_sse_events_until_terminal, upsert_output_item, SseParser,
+        StreamingCompletionAccumulator,
     };
-    use serde_json::json;
+    use serde_json::{json, Value};
+
+    #[test]
+    fn streamed_tool_calls_resolve_item_id_before_publication() {
+        let arguments = json!({"item_id":"fc_1","name":"read","arguments":"{}"});
+        let item = json!({"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{}"});
+        let mut stream = StreamingCompletionAccumulator::default();
+        accumulate_arguments_done(&mut stream.output_items, &arguments).unwrap();
+        let completed = json!({"type":"response.completed","response":{"output":[item]}});
+        let done = stream.clone().finish("request".into(), &completed).unwrap();
+        assert_eq!(done.tool_calls.len(), 1);
+        assert_eq!(done.tool_calls[0].id, "call_1");
+        assert_eq!(done.output_items.unwrap(), [item.clone()]);
+
+        upsert_output_item(&mut stream.output_items, item.clone());
+        accumulate_arguments_done(&mut stream.output_items, &arguments).unwrap();
+        assert_eq!(stream.output_items, [item.clone()]);
+        for terminal in [completed, Value::Null] {
+            let done = stream.clone().finish("request".into(), &terminal).unwrap();
+            assert_eq!(done.tool_calls.len(), 1);
+            assert_eq!(done.tool_calls[0].id, "call_1");
+            assert_eq!(done.provider_input_items.unwrap()[0]["call_id"], "call_1");
+        }
+    }
+
+    #[test]
+    fn late_arguments_join_separate_item_and_call_ids_without_overwriting_final_data() {
+        let mut items = Vec::new();
+        accumulate_arguments_done(&mut items, &json!({"item_id":"fc","name":"read"})).unwrap();
+        let resolved =
+            json!({"type":"function_call","call_id":"call","name":"read","arguments":"{\"n\":1}"});
+        upsert_output_item(&mut items, resolved.clone());
+        accumulate_arguments_done(
+            &mut items,
+            &json!({"item_id":"fc","call_id":"call","name":"read","arguments":"{}"}),
+        )
+        .unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["id"], "fc");
+        assert_eq!(items[0]["call_id"], "call");
+        assert_eq!(items[0]["arguments"], resolved["arguments"]);
+    }
+
+    #[test]
+    fn streamed_tool_calls_keep_distinct_calls_with_identical_arguments_on_next_turn() {
+        let mut stream = StreamingCompletionAccumulator::default();
+        for id in ["fc_1", "fc_2"] {
+            accumulate_arguments_done(
+                &mut stream.output_items,
+                &json!({"item_id":id,"name":"read","arguments":"{}"}),
+            )
+            .unwrap();
+        }
+        let first = json!({"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{}"});
+        let second = json!({"type":"function_call","id":"fc_2","call_id":"call_2","name":"read","arguments":"{}"});
+        upsert_output_item(&mut stream.output_items, second.clone());
+        for kind in ["response.completed", "response.incomplete"] {
+            let terminal = json!({"type":kind,"response":{"output":[first]}});
+            let done = stream.clone().finish("request".into(), &terminal).unwrap();
+            assert_eq!(
+                done.tool_calls
+                    .iter()
+                    .map(|call| call.id.as_str())
+                    .collect::<Vec<_>>(),
+                ["call_1", "call_2"]
+            );
+            assert_eq!(
+                done.output_items.as_ref().unwrap(),
+                &[first.clone(), second.clone()]
+            );
+            let replay = done.provider_input_items.unwrap();
+            assert_eq!(replay.len(), 2);
+            assert_eq!(replay[0]["call_id"], "call_1");
+            assert_eq!(replay[1]["call_id"], "call_2");
+            let request = serde_json::from_value(json!({
+                "request_id":"next", "provider_id":"synthetic", "model_id":"synthetic",
+                "messages":[
+                    {"role":"assistant", "content":"", "tool_calls":done.tool_calls,
+                     "provider_input_items":replay},
+                    {"role":"tool", "tool_call_id":done.tool_calls[0].id, "content":"one"},
+                    {"role":"tool", "tool_call_id":done.tool_calls[1].id, "content":"two"}
+                ]
+            }))
+            .unwrap();
+            let input = build_responses_request(&request).unwrap().input;
+            assert_eq!(input.len(), 4);
+            for (index, id) in ["call_1", "call_2"].iter().enumerate() {
+                assert_eq!(input[index]["type"], "function_call");
+                assert_eq!(input[index]["call_id"], *id);
+                assert_eq!(input[index + 2]["type"], "function_call_output");
+                assert_eq!(input[index + 2]["call_id"], *id);
+            }
+        }
+    }
+
+    #[test]
+    fn partial_output_preserves_interleaved_items_and_deduplicates_both_call_ids() {
+        let reasoning = json!({"type":"reasoning","id":"rs","encrypted_content":"opaque"});
+        let message =
+            json!({"type":"message","id":"msg","content":[{"type":"output_text","text":"Next"}]});
+        let first = json!({"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{}"});
+        let second = json!({"type":"function_call","id":"fc_2","call_id":"call_2","name":"read","arguments":"{}"});
+        let stream = StreamingCompletionAccumulator {
+            output_items: vec![
+                reasoning.clone(),
+                first.clone(),
+                message.clone(),
+                second.clone(),
+            ],
+            ..Default::default()
+        };
+        let mut provisional = second.clone();
+        provisional["call_id"] = json!("fc_2");
+        let mut duplicate = first.clone();
+        duplicate["id"] = json!("other");
+        let terminal = json!({"type":"response.completed","response":{
+            "output":[duplicate,first,provisional,{"type":"output_text","text":"End"}]
+        }});
+        let done = stream.finish("request".into(), &terminal).unwrap();
+        assert_eq!(
+            done.output_items.unwrap(),
+            [
+                reasoning,
+                first,
+                message,
+                second,
+                json!({"type":"output_text","text":"End"})
+            ]
+        );
+        let replay = done.provider_input_items.unwrap();
+        assert_eq!(replay.len(), 5);
+        assert_eq!(replay[0]["encrypted_content"], "opaque");
+        assert_eq!(replay[1]["call_id"], "call_1");
+        assert_eq!(replay[2]["content"][0]["text"], "Next");
+        assert_eq!(replay[3]["call_id"], "call_2");
+        assert_eq!(replay[4]["content"][0]["text"], "End");
+        assert_eq!(done.tool_calls.len(), 2);
+    }
 
     #[test]
     fn incomplete_response_maps_output_limit_to_length() {
@@ -1614,19 +1693,33 @@ mod tests {
             .expect("SSE events");
 
         assert_eq!(events.len(), 3);
-        assert!(!is_sse_done_marker(&events[0]));
-        assert!(is_sse_done_marker(&events[1]));
-
         let mut processed = Vec::new();
         let terminal = process_sse_events_until_terminal(events, |event| {
-            let data = super::extract_sse_data(event).expect("data");
-            processed.push(data.clone());
-            Ok(data == "[DONE]")
+            processed.push(event);
+            Ok(false)
         })
         .expect("event batch");
         assert!(terminal);
-        assert_eq!(processed.len(), 2);
-        assert!(!processed.iter().any(|data| data.contains("suffix")));
+        assert_eq!(processed, [json!({"type": "response.output_text.delta"})]);
+    }
+
+    #[test]
+    fn provider_error_stops_before_done_and_preserves_diagnostic() {
+        for payload in [
+            json!({"type": "error", "message": "Quota exceeded", "code": "quota"}),
+            json!({"type": "error", "error": {"message": "Quota exceeded"}}),
+            json!({"type": "response.failed", "response": {"error": {"message": "Quota exceeded"}}}),
+        ] {
+            let mut parser = SseParser::default();
+            let events = parser
+                .push(format!("data: {payload}\n\ndata: [DONE]\n\n").as_bytes())
+                .expect("SSE events");
+            assert_eq!(events.len(), 2);
+            let result = process_sse_events_until_terminal(events, |_| {
+                panic!("provider errors must not reach the completion handler")
+            });
+            assert_eq!(result, Err("Quota exceeded".to_string()));
+        }
     }
 }
 

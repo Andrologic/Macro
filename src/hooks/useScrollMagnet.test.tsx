@@ -25,12 +25,13 @@ const TestComponent: React.FC<{
   dep: unknown;
   messages: string[];
 }> = ({ isStreaming, dep, messages }) => {
-  const { scrollContainerRef, separatorState } = useScrollMagnet(isStreaming, [dep]);
+  const { scrollContainerRef, separatorState, detachForMessageJump } = useScrollMagnet(isStreaming, [dep]);
   React.useEffect(() => {
     latestState = separatorState;
   }, [separatorState]);
   return (
     <div ref={scrollContainerRef} data-testid="scroll-container">
+      <button onClick={detachForMessageJump}>Jump to result</button>
       {messages.map((message) => (
         <div key={message} data-scroll-magnet-anchor={message}>
           {message}
@@ -193,6 +194,27 @@ describe('useScrollMagnet', () => {
     });
 
     expect(el.scrollTop).toBe(1200);
+  });
+
+  it('keeps a focused search result in view across queued frames and the next stream chunk', async () => {
+    const el = await mount({ isStreaming: false, dep: 0 });
+    setScrollMetrics(el, { clientHeight: 200, scrollHeight: 1000 });
+    await renderHookHarness({ isStreaming: true, dep: 0 });
+    expect(latestState).toBe('locked');
+
+    await act(async () => {
+      triggerResizeObservers();
+      el.querySelector('button')!.click();
+      el.scrollTop = 180;
+      await flushRaf();
+    });
+    expect(latestState).toBe('detached');
+    expect(el.scrollTop).toBe(180);
+
+    await renderHookHarness({ isStreaming: true, dep: 1 });
+    triggerResizeObservers();
+    await flushRaf();
+    expect(el.scrollTop).toBe(180);
   });
 
   it('keeps the transcript pinned when locked content expands without message deps changing', async () => {

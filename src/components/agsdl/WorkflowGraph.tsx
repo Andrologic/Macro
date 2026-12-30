@@ -175,7 +175,7 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
   /** Document declarations, read by the hover previews. */
   declarations?: ViewerCard[];
   selected: string;
-  select: (path: string) => void;
+  select: (path: string, expandedEdge?: ViewerEdge) => void;
   title: (card: ViewerCard) => string;
   source?: string;
   changedPaths?: string[];
@@ -336,7 +336,14 @@ function Canvas({ cards: declaredCards, edges: declaredEdges, entry: declaredEnt
       setCollapsed(previous => { const next = new Set(previous); next.delete(edge.source); next.delete(edge.target); return next; });
       return;
     }
-    select(selected === edge.originals[0].id ? "" : edge.originals[0].id);
+    const original = edge.originals[0];
+    if (selected === original.id) return select("");
+    if (declaredEdges.includes(original)) return select(original.id);
+    select(original.id, {
+      ...original,
+      source: graphSourcePath(cards.find(card => card.path === original.source)!),
+      target: graphSourcePath(cards.find(card => card.path === original.target)!),
+    });
   };
   // A queue notch is a declared delivery policy, never an observed queue length.
   const queued = (path: string) => {

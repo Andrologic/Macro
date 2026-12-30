@@ -273,6 +273,7 @@ async fn archive_launch_admits_pinned_snapshot_and_rediscovers_named_run() {
                     former_project_id: Some("customer-portal".into()),
                     ..Default::default()
                 },
+                expected_automatic_working_folder: None,
                 start_message: Some("Start".into()),
                 launch_values: None,
                 name: Some("Morning run".into()),
@@ -994,6 +995,7 @@ fn request(version: VersionKey, token: Option<String>) -> start::LaunchRequest {
         version,
         consent_token: token,
         configuration: Default::default(),
+        expected_automatic_working_folder: None,
         name: None,
         start_message: Some("Start".into()),
         launch_values: None,
@@ -1053,6 +1055,58 @@ async fn preview(
 }
 
 #[tokio::test]
+async fn manual_launch_refuses_a_changed_or_unchecked_automatic_folder_before_admission() {
+    let workspace = tempfile::tempdir().unwrap();
+    let data = workspace.path().join("app-data");
+    fs::create_dir(&data).unwrap();
+    let manager = manager_for_test(&data).await;
+    observe_fixture(&manager);
+    let (pool, version) = archive_fixture(&data, manifest()).await;
+    let host = HostState::new();
+    let first = workspace.path().join("first");
+    fs::create_dir(&first).unwrap();
+    let prepared = prepare_with_automatic_root(
+        &manager,
+        &pool,
+        &data,
+        version.clone(),
+        None,
+        BTreeMap::new(),
+        Some(AutomaticFolder {
+            path: &first,
+            create_default: false,
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(prepared.blockers.is_empty());
+    let checked = prepared.automatic_working_folder.unwrap();
+    let default = workspace.path().join("Documents/Macro");
+    for expected in [Some(checked), None] {
+        let mut launch = request(version.clone(), prepared.consent_token.clone());
+        launch.expected_automatic_working_folder = expected;
+        let error = start::launch_in(
+            runtime(&host, &manager, &pool, &data),
+            launch,
+            Some(AutomaticFolder {
+                path: &default,
+                create_default: true,
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "WORKING_FOLDER_CHANGED");
+        assert_eq!(error.pointer, "workingFolder");
+    }
+    assert!(!default.exists());
+    let starts: i64 = sqlx::query_scalar("SELECT count(*) FROM engine_start030_requests")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(starts, 0);
+}
+
+#[tokio::test]
 async fn manual_launch_creates_distinct_folders_and_does_not_remember_an_override() {
     let workspace = tempfile::tempdir().unwrap();
     let data = workspace.path().join("app-data");
@@ -1093,6 +1147,9 @@ async fn manual_launch_creates_distinct_folders_and_does_not_remember_an_overrid
     let mut folders = Vec::new();
     for selected in [None, Some(custom.clone()), None] {
         let mut launch = request(version.clone(), prepared.consent_token.clone());
+        if selected.is_none() {
+            launch.expected_automatic_working_folder = prepared.automatic_working_folder.clone();
+        }
         launch.configuration.working_folder = selected;
         let result = start::launch_in(
             runtime(&host, &manager, &pool, &data),
@@ -1774,6 +1831,7 @@ async fn admission_preserves_folder_errors_after_identity_capture() {
         assert!(prepared.blockers.is_empty());
         let mut launch = request(version, prepared.consent_token);
         launch.configuration = prepared.configuration;
+        launch.expected_automatic_working_folder = prepared.automatic_working_folder;
         let error = BEFORE_ADMISSION
             .scope(
                 change,

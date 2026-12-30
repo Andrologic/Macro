@@ -1,5 +1,9 @@
 //! Guarded native shutdown and payload-free lifecycle diagnostics.
-use crate::{agsdl_host::HostState, ai::AiState, core::db_state::DbPool};
+use crate::{
+    agsdl_host::HostState,
+    ai::AiState,
+    core::db_state::{DbPool, ShutdownStep},
+};
 use std::time::{Duration, Instant};
 use tauri::{Manager, Webview};
 
@@ -8,8 +12,8 @@ static PREPARE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ShutdownFailure {
-    code: String,
-    shutdown_started: bool,
+    pub(crate) code: String,
+    pub(crate) shutdown_started: bool,
 }
 
 pub(crate) struct Phase {
@@ -69,21 +73,20 @@ fn require_main(webview: &Webview) -> Result<(), String> {
 pub(crate) async fn app_shutdown_active_runs(webview: Webview) -> Result<Vec<String>, String> {
     require_main(&webview)?;
     let phase = Phase::begin("activity_snapshot");
-    let result = async {
-        let pool = webview
-            .state::<DbPool>()
-            .wait_until_ready()
-            .await
-            .map_err(|_| "APP_SHUTDOWN_UNAVAILABLE")?;
-        webview
-            .state::<HostState>()
+    let result = active_runs(&webview.state::<DbPool>(), &webview.state::<HostState>()).await;
+    phase.finish(result.is_ok());
+    result
+}
+
+async fn active_runs(db: &DbPool, host: &HostState) -> Result<Vec<String>, String> {
+    match db.wait_until_ready().await {
+        Ok(pool) => host
             .shutdown_active_runs(&pool)
             .await
-            .map_err(|_| "APP_SHUTDOWN_UNAVAILABLE")
+            .map_err(|_| "APP_SHUTDOWN_UNAVAILABLE".into()),
+        Err(_) if db.allow_shutdown_before_recovery(ShutdownStep::Snapshot) => Ok(Vec::new()),
+        Err(_) => Err("APP_SHUTDOWN_UNAVAILABLE".into()),
     }
-    .await;
-    phase.finish(result.is_ok());
-    result.map_err(String::from)
 }
 
 #[tauri::command]
@@ -98,27 +101,102 @@ pub(crate) async fn app_shutdown_prepare(
     })?;
     let _prepare = PREPARE.lock().await;
     let phase = Phase::begin("native_execution_retirement");
-    let result = async {
-        let pool = webview
-            .state::<DbPool>()
-            .wait_until_ready()
-            .await
-            .map_err(|_| "APP_SHUTDOWN_UNAVAILABLE".to_string())?;
-        let ai = webview.state::<AiState>();
-        // The deadline bounds the caller only. Supervisors and physical owners
-        // remain retained; an incomplete attempt can be retried through Quit.
-        tokio::time::timeout(
-            Duration::from_secs(10),
-            host.prepare_shutdown(&pool, &ai.stream_tasks, &approved_runs),
-        )
-        .await
-        .map_err(|_| "APP_SHUTDOWN_PENDING".to_string())?
-        .map_err(|error| error.code)
-    }
+    let result = prepare(
+        &webview.state::<DbPool>(),
+        &host,
+        &webview.state::<AiState>(),
+        &approved_runs,
+    )
     .await;
     phase.finish(result.is_ok());
     result.map_err(|code| ShutdownFailure {
         code,
         shutdown_started: host.shutdown_started(),
     })
+}
+
+async fn prepare(
+    db: &DbPool,
+    host: &HostState,
+    ai: &AiState,
+    approved_runs: &[String],
+) -> Result<(), String> {
+    let pool = match db.wait_until_ready().await {
+        Ok(pool) => pool,
+        Err(_) if db.allow_shutdown_before_recovery(ShutdownStep::Prepare) => return Ok(()),
+        Err(_) => return Err("APP_SHUTDOWN_UNAVAILABLE".into()),
+    };
+    // The deadline bounds the caller only. Supervisors and physical owners
+    // remain retained; an incomplete attempt can be retried through Quit.
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        host.prepare_shutdown(&pool, &ai.stream_tasks, approved_runs),
+    )
+    .await
+    .map_err(|_| "APP_SHUTDOWN_PENDING".to_string())?
+    .map_err(|error| error.code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn failed_open_allows_idle_shutdown_and_fences_database_retries() {
+        let db = DbPool::default();
+        let host = HostState::default();
+        let ai = AiState::default();
+        assert!(!db.begin_retry().await.unwrap());
+        db.set_open_failed("storage unavailable").await;
+        assert!(active_runs(&db, &host).await.unwrap().is_empty());
+
+        // A snapshot does not commit shutdown. Another opening may still win.
+        assert!(db.begin_retry().await.unwrap());
+        assert!(!db.allow_shutdown_before_recovery(ShutdownStep::Prepare));
+        db.set_open_failed("storage still unavailable").await;
+        assert!(active_runs(&db, &host).await.unwrap().is_empty());
+        prepare(&db, &host, &ai, &[]).await.unwrap();
+        assert!(db.clone().begin_retry().await.is_err());
+        assert!(db.wait_until_ready().await.is_err());
+        prepare(&db, &host, &ai, &[]).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn unknown_recovery_activity_blocks_shutdown_even_after_failed_retry() {
+        let db = DbPool::default();
+        let host = HostState::default();
+        let ai = AiState::default();
+        db.set_failed("recovery failed").await;
+        assert_eq!(
+            active_runs(&db, &host).await.unwrap_err(),
+            "APP_SHUTDOWN_UNAVAILABLE"
+        );
+        assert!(db.begin_retry().await.unwrap());
+        db.set_open_failed("storage unavailable").await;
+        assert!(active_runs(&db, &host).await.is_err());
+        assert_eq!(
+            prepare(&db, &host, &ai, &[]).await.unwrap_err(),
+            "APP_SHUTDOWN_UNAVAILABLE"
+        );
+        assert!(!host.shutdown_started());
+        assert!(db.begin_retry().await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn unreadable_published_pool_cannot_reuse_an_idle_snapshot() {
+        let db = DbPool::default();
+        let host = HostState::default();
+        db.set_open_failed("storage unavailable").await;
+        assert!(active_runs(&db, &host).await.unwrap().is_empty());
+        assert!(db.begin_retry().await.unwrap());
+        let directory = tempfile::tempdir().unwrap();
+        let pool = crate::db::create_pool(&directory.path().join("shutdown.db"))
+            .await
+            .unwrap();
+        db.set_ready(pool.clone()).await.unwrap();
+        pool.close().await;
+        assert!(active_runs(&db, &host).await.is_err());
+        assert!(prepare(&db, &host, &AiState::default(), &[]).await.is_err());
+        assert!(!host.shutdown_started());
+    }
 }

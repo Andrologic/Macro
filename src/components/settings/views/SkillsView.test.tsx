@@ -235,8 +235,8 @@ const loadSkillsView = async () => {
   mock.module('../../ui/toastService', () => ({
     notify: {
       success: notifySuccessMock,
-      error: notifyErrorMock,
       warning: notifyWarningMock,
+      error: notifyErrorMock,
       info: mock(() => undefined),
       actionRequired: notifyActionMock,
       dismiss: mock(() => undefined),
@@ -579,13 +579,17 @@ describe('SkillsView', () => {
     expect(container!.textContent).toContain('Source folders');
   });
 
-  it('offers details actions and creates a local skill template', async () => {
+  it.each(['succeeds', 'fails'])('opens the created template when catalog refresh %s', async (result) => {
+    const error = result === 'fails' ? 'Catalog unavailable' : null;
     const skill = buildSkill('global:agents:docs:aaa111', { name: 'docs' });
     skills = [skill];
     createdSkillTemplate = buildSkill('global:agents:new-skill:bbb222', {
       name: 'new-skill',
       rootPath: '/Users/test/.agents/skills/new-skill',
     });
+    if (error) {
+      createSkillTemplateMock.mockResolvedValueOnce({ status: 'installed', reason: 'refresh', error, skill: createdSkillTemplate });
+    }
     const writeTextMock = mock(async (_value: string) => undefined);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -678,6 +682,15 @@ describe('SkillsView', () => {
       projectId: null,
     });
     expect(openSkillLocationMock).toHaveBeenCalledWith(createdSkillTemplate!.id, 'skillFile');
+    expect(document.body.textContent).not.toContain('Create skill');
+    expect(notifyErrorMock).not.toHaveBeenCalled();
+    if (error) {
+      expect(notifyWarningMock).toHaveBeenCalledWith('Skill created, but the catalog could not be updated', {
+        description: error,
+      });
+    } else {
+      expect(notifySuccessMock).toHaveBeenCalledWith('Skill template created');
+    }
   });
 
   it('keeps script permission independent from the global skill switch', async () => {

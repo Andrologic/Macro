@@ -186,20 +186,25 @@ function PageActions({ panel, kind }: { panel: ReaderPanel; kind: 'catalog' | 'd
   const catalog = kind === 'catalog';
   const unavailable = panel.error || row.error;
   if (!reader || panel.passive || (!unavailable && !page?.next_cursor && !page?.offset && !row.limited)) return null;
-  const canNext = page?.next_cursor && !row.limited;
+  const retryRead = !panel.error && row.error && !page;
+  const canNext = !panel.error && page?.next_cursor && !row.limited;
+  const disabled = row.busy || panel.phase !== 'ready';
   return <div className="flex flex-wrap items-center justify-center gap-1 px-2 py-1 text-xs text-muted-foreground">
     {catalog && <span className="truncate">{panel.label}</span>}
     {unavailable && <span role="status">{t(`settings.connectReader.errors.${unavailable}`, { defaultValue: t('settings.connectReader.errors.unavailable') })}</span>}
-    {canNext && <Button variant="ghost" size="sm" disabled={row.busy || panel.phase !== 'ready'} onClick={() => reader.next(panel.key, kind)}>
-      {t(catalog || !panel.history ? 'settings.connectReader.next' : 'settings.connectReader.older')}
+    {canNext && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => reader.next(panel.key, kind)}>
+      {t(row.error ? 'common.retry' : catalog || !panel.history ? 'settings.connectReader.next' : 'settings.connectReader.older')}
     </Button>}
     {row.limited && <span>{t('settings.connectReader.limit')}</span>}
-    {row.limited && !catalog && panel.history && <Button size="sm" disabled={row.busy || panel.phase !== 'ready'} onClick={() => reader.restart(panel.key, kind, true)}>{t('settings.connectReader.anchor')}</Button>}
-    <Button size="sm" variant="ghost" disabled={row.busy || (!panel.error && panel.phase !== 'ready')} onClick={() => {
-      if (panel.error && panel.retryable) void reader.retry(panel.key);
-      else if (panel.error) void reader.refresh();
-      else reader.restart(panel.key, kind);
-    }}>{t(unavailable ? 'common.retry' : catalog || !panel.history ? 'settings.connectReader.first' : 'settings.connectReader.latest')}</Button>
+    {row.limited && !catalog && panel.history && <Button size="sm" disabled={disabled} onClick={() => reader.restart(panel.key, kind, true)}>{t('settings.connectReader.anchor')}</Button>}
+    {panel.error && <Button size="sm" variant="ghost" disabled={row.busy}
+      onClick={() => void (panel.retryable ? reader.retry(panel.key) : reader.refresh())}>{t('common.retry')}</Button>}
+    {retryRead && <Button size="sm" variant="ghost" disabled={disabled}
+      onClick={() => reader.retryRead(panel.key, kind)}>{t('common.retry')}</Button>}
+    {!panel.error && (!retryRead || (!catalog && panel.freshAnchor)) && <Button size="sm" variant="ghost" disabled={disabled}
+      onClick={() => reader.restart(panel.key, kind)}>
+      {t(catalog || !panel.history ? 'settings.connectReader.first' : 'settings.connectReader.latest')}
+    </Button>}
   </div>;
 }
 
@@ -210,6 +215,9 @@ export function RemoteCatalogActions() {
   return <>
     {remote.state.phase === 'ready' && remote.state.panels.filter(panel =>
       remote.reader?.mode === 'Chat' || panel.error !== 'extension_unavailable').map(panel => <PageActions key={panel.key} panel={panel} kind="catalog" />)}
+    {remote.state.phase === 'error' && remote.state.error && <span role="status" className="text-xs text-muted-foreground">
+      {t(`settings.connectReader.errors.${remote.state.error}`, { defaultValue: t('settings.connectReader.errors.unavailable') })}
+    </span>}
     {(remote.state.phase === 'error' || (remote.state.phase === 'ready' && !remote.state.panels.length && remote.state.choices.some(c => !c.local))) && <Button variant="ghost" size="sm" onClick={() => void remote.reader?.refresh()}>
       <RefreshCw size={13} />{t('settings.connectReader.verify')}
     </Button>}

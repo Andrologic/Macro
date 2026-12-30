@@ -67,7 +67,6 @@ export function SaveVersionDialog({ blueprintId, launch = false, deploy, onClose
   const selectionCurrent = useArchitectLibraryStore(state => !deploy || deploy.selected(state));
   const target = useMemo(() => ({ blueprintId }), [blueprintId]);
   const session = useAgsdlStore(state => state.sessions[agsdlSessionKey(target)]);
-  const versions = useArchitectLibraryStore(state => state.versions);
   const draftName = useArchitectLibraryStore(state => state.draft?.name ?? "");
   const agentNames = session?.project ? projectSettings(session.project).agentNames : undefined;
   const [note, setNote] = useState("");
@@ -76,7 +75,6 @@ export function SaveVersionDialog({ blueprintId, launch = false, deploy, onClose
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ issues: ItemIssue[] } | { message: string }>();
 
-  const number = (versions.status === "ready" ? Math.max(0, ...versions.value.map(version => version.number)) : 0) + 1;
   const converting = legacyContract(session?.source);
   const conflict = !!session?.draftConflict;
   const unchangedSince = useDraftMatchesVersion(blueprintId);
@@ -138,12 +136,11 @@ export function SaveVersionDialog({ blueprintId, launch = false, deploy, onClose
     }
   };
 
-  const title = deploy ? t("agsdl.deploy.saveAndDeploy") : launch ? t("agsdl.launch.prepareVersion") : t("agsdl.architect.saveVersion.title", { number });
-  const subtitle = continuing ? [draftName, t("agsdl.library.version", { number })].filter(Boolean).join(" · ") : draftName;
+  const title = deploy ? t("agsdl.deploy.saveAndDeploy") : launch ? t("agsdl.launch.prepareVersion") : t("agsdl.library.saveVersion");
   const issuesTitle = failure && "issues" in failure ? t("agsdl.architect.saveVersion.cannotConvert")
     : t("agsdl.architect.saveVersion.cannotSave");
   const shown = failure && "issues" in failure ? failure.issues : check.status === "done" ? check.blocking : [];
-  return <ArchitectDialogShell title={title} subtitle={subtitle} locked={busy} onClose={onClose}
+  return <ArchitectDialogShell title={title} subtitle={draftName} locked={busy} onClose={onClose}
     footer={<>
       <span className="mr-auto self-center text-[11px] text-muted-foreground">{reason}</span>
       <button type="button" disabled={busy} onClick={onClose}>{t("agsdl.cancel")}</button>
@@ -151,7 +148,7 @@ export function SaveVersionDialog({ blueprintId, launch = false, deploy, onClose
         onClick={() => void submit(true)}>{t(continuing ? "agsdl.launch.saveAndContinue" : "agsdl.launch.saveAndLaunch")}</button>
       {!continuing && <button type="button" className="agsdl-action-button is-primary" disabled={busy || !!reason || !!session?.saving} title={reason}
         onClick={() => void submit()}>
-        {busy && <SpinnerIcon size={12} />}{t(busy ? "agsdl.saving" : "agsdl.architect.saveVersion.action", { number })}
+        {busy && <SpinnerIcon size={12} />}{t(busy ? "agsdl.saving" : "agsdl.library.saveVersion")}
       </button>}
     </>}>
     {deploy && <p className="!m-0 [overflow-wrap:anywhere]">{t("agsdl.deploy.beforeSave", { server: deploy.server })}</p>}
@@ -165,7 +162,7 @@ export function SaveVersionDialog({ blueprintId, launch = false, deploy, onClose
     {check.status === "checking" && <p role="status" className="!m-0 flex items-center gap-2 text-muted-foreground">
       <SpinnerIcon size={13} />{t("agsdl.architect.saveVersion.checking")}</p>}
     {converting && <InfoBlock icon={<Info size={13} />} title={t("agsdl.architect.saveVersion.oldFormat")}>
-      <p className="!m-0">{t("agsdl.architect.saveVersion.convertNotice", { number })}</p>
+      <p className="!m-0">{t("agsdl.architect.saveVersion.convertNotice")}</p>
       <details className="agsdl-details !mt-1 !border-0 !pt-0">
         <DisclosureSummary>{t("agsdl.viewer.technicalDetails")}</DisclosureSummary>
         <p className="!m-0 text-muted-foreground">{t("agsdl.architect.saveVersion.convertDetails")}</p>

@@ -183,13 +183,19 @@ export const SkillsView: React.FC = () => {
     }
     setCreateDialogOpen(false);
     resetCreateDialog();
-    if (result.status === 'installed') {
+    if (result.status === 'installed' && result.reason !== 'refresh') {
       showInstallationWarning(result);
       return;
     }
     const { skill } = result;
     setQuery('');
-    notify.success(t('skills.created', 'Skill template created'));
+    if (result.status === 'installed') {
+      notify.warning(t('skills.createdUpdateFailed', 'Skill created, but the catalog could not be updated'), {
+        description: result.error,
+      });
+    } else {
+      notify.success(t('skills.created', 'Skill template created'));
+    }
     const opened = await openSkillLocation(skill.id, 'skillFile');
     const openError = useSkillsStore.getState().lastError;
     if (!opened) {

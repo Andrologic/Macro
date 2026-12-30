@@ -236,7 +236,7 @@ describe('useSkillsStore', () => {
     services.installSkillFromLocalPath.mockImplementationOnce(reject);
     expect(await install()).toEqual({ status: 'failed', error: 'Failure' });
     services.listSkills.mockImplementationOnce(reject);
-    expect(await install()).toEqual({ status: 'installed', reason: 'refresh', error: 'Failure' });
+    expect(await install()).toEqual({ status: 'installed', reason: 'refresh', error: 'Failure', skill });
     patchUserConfigTopLevel.mockImplementationOnce(reject);
     expect(await install()).toEqual({ status: 'installed', reason: 'permission', error: 'Failure' });
     expect(useSkillsStore.getState().getSkillSettings(skill.id).enabled).toBe(false);
@@ -318,6 +318,42 @@ describe('useSkillsStore', () => {
     await Promise.all([store.setSkillEnabled(skill.id, true), store.setSkillEnabled(skill.id, false)]);
     expect(store.getSkillSettings(skill.id).enabled).toBe(false);
     expect(useSkillsStore.getState().lastError).toBeNull();
+  });
+
+  it('reports failure without refreshing when creation itself fails', async () => {
+    const { useSkillsStore, services } = await loadSkillsStore([]);
+    services.createSkillTemplate.mockRejectedValueOnce(new Error('Folder already exists'));
+
+    const created = await useSkillsStore.getState().createSkillTemplate({
+      name: 'new-skill',
+      description: 'Reusable guidance',
+      destinationKind: 'global',
+    });
+
+    expect(created).toEqual({ status: 'failed', error: 'Folder already exists' });
+    expect(useSkillsStore.getState().saving).toBe(false);
+    expect(services.listSkills).not.toHaveBeenCalled();
+  });
+
+  it('keeps the created skill and retries only the catalog after a refresh failure', async () => {
+    const skill = buildSkill('global:agents:new-skill:aaa111');
+    const { useSkillsStore, services } = await loadSkillsStore([skill]);
+    services.listSkills.mockRejectedValueOnce(new Error('Catalog unavailable'));
+
+    const created = await useSkillsStore.getState().createSkillTemplate({
+      name: skill.name,
+      description: skill.description,
+      destinationKind: 'global',
+    });
+
+    expect(created).toEqual({ status: 'installed', reason: 'refresh', skill, error: 'Catalog unavailable' });
+    expect(useSkillsStore.getState().saving).toBe(false);
+    expect(configuredPermissions[skill.id]).toBeUndefined();
+
+    await useSkillsStore.getState().refreshSkills();
+    expect(useSkillsStore.getState().skills).toEqual([skill]);
+    expect(services.listSkills).toHaveBeenCalledTimes(2);
+    expect(services.createSkillTemplate).toHaveBeenCalledTimes(1);
   });
 
   it('activates instructions and reads resources only for enabled valid skills', async () => {

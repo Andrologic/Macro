@@ -7,14 +7,17 @@ const blueprint = (id: string, projectId: string): BlueprintSummary =>
   ({ id, projectId, name: id, revision: 1, origin: null, archived: false, conversationId: null });
 let lists: Record<string, Array<Promise<BlueprintSummary[]>>>;
 let requests: string[];
+let adaptation: ReturnType<typeof Promise.withResolvers<BlueprintSummary>>;
 
 beforeEach(() => {
   lists = {};
   requests = [];
+  adaptation = Promise.withResolvers<BlueprintSummary>();
   Object.defineProperty(window, "__TAURI_INTERNALS__", { configurable: true, value: {
     invoke: async (command: string, args: { projectId?: string }) => {
       if (command === "architect_list_projects") return [{ id: "a", name: "A" }, { id: "b", name: "B" }];
       if (command === "architect_list_blueprints") { requests.push(args.projectId!); return lists[args.projectId!]!.shift()!; }
+      if (command === "architect_adapt_version") return { ...await adaptation.promise, document: { source: "", annexes: {} } };
       throw new Error(command);
     },
   } });
@@ -67,4 +70,55 @@ it("mirrors the selected project's list into the tree", async () => {
   expect(state.blueprints).toEqual({ status: "ready", value: [blueprint("1", "a")] });
   expect(state.projectBlueprints.a).toEqual(state.blueprints);
   expect(requests).toEqual(["a"]);
+});
+
+it("refreshes the adaptation destination without disturbing a newer project selection", async () => {
+  const copy = blueprint("copy", "a");
+  const other = blueprint("other", "b");
+  lists = { a: [Promise.resolve([]), Promise.resolve([copy])], b: [Promise.resolve([other])] };
+  const library = useArchitectLibraryStore.getState();
+  await library.selectProject("a");
+  const pending = library.adaptVersion({ blueprintId: "source", number: 1 }, "a", copy.name);
+  await library.selectProject("b");
+  adaptation.resolve(copy);
+  await pending;
+
+  const state = useArchitectLibraryStore.getState();
+  expect(state.projectId).toBe("b");
+  expect(state.blueprintId).toBeNull();
+  expect(state.blueprints).toEqual({ status: "ready", value: [other] });
+  expect(state.projectBlueprints.a).toEqual({ status: "ready", value: [copy] });
+});
+
+it("finishes loading a previous project's tree entry without replacing the current selection", async () => {
+  const slow = Promise.withResolvers<BlueprintSummary[]>();
+  const a = blueprint("first", "a");
+  const b = blueprint("second", "b");
+  lists = { a: [slow.promise], b: [Promise.resolve([b])] };
+  const library = useArchitectLibraryStore.getState();
+  const first = library.selectProject("a");
+  await library.selectProject("b");
+  slow.resolve([a]);
+  await first;
+
+  const state = useArchitectLibraryStore.getState();
+  expect(state.projectId).toBe("b");
+  expect(state.blueprints).toEqual({ status: "ready", value: [b] });
+  expect(state.projectBlueprints.b).toEqual(state.blueprints);
+  expect(state.projectBlueprints.a).toEqual({ status: "ready", value: [a] });
+});
+
+it("keeps the newer selected project list in both views when its first read finishes last", async () => {
+  const slow = Promise.withResolvers<BlueprintSummary[]>();
+  const latest = blueprint("new", "a");
+  lists = { a: [slow.promise, Promise.resolve([latest])] };
+  const library = useArchitectLibraryStore.getState();
+  const first = library.selectProject("a");
+  await library.refreshBlueprints();
+  slow.resolve([blueprint("old", "a")]);
+  await first;
+
+  const state = useArchitectLibraryStore.getState();
+  expect(state.blueprints).toEqual({ status: "ready", value: [latest] });
+  expect(state.projectBlueprints.a).toEqual(state.blueprints);
 });

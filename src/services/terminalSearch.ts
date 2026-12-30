@@ -13,60 +13,47 @@ export interface TerminalSearchResult {
   matchCount: number;
 }
 
-interface CaseFoldedText {
-  text: string;
-  originalStarts: number[];
-  originalEnds: number[];
+interface SearchRow {
+  line: IBufferLine;
+  textLength: number;
 }
 
-const foldCaseWithOriginalIndices = (value: string): CaseFoldedText => {
-  const originalStarts: number[] = [];
-  const originalEnds: number[] = [];
-  let originalIndex = 0;
+function foldSearchText(text: string): string {
+  // Lowercasing Σ depends on word boundaries. Both forms occupy one UTF-16 unit.
+  return text.toLowerCase().replaceAll('ς', 'σ');
+}
 
-  for (const character of value) {
-    const originalEnd = originalIndex + character.length;
-    const foldedLength = character.toLowerCase().length;
-
-    for (let foldedIndex = 0; foldedIndex < foldedLength; foldedIndex += 1) {
-      originalStarts.push(originalIndex);
-      originalEnds.push(originalEnd);
-    }
-
-    originalIndex = originalEnd;
-  }
-
-  return {
-    text: value.toLowerCase(),
-    originalStarts,
-    originalEnds,
-  };
-};
-
-function getCellOffsets(line: IBufferLine, textLength: number, reusable: IBufferCell) {
+function getCellOffsets(rows: SearchRow[], cols: number, reusable: IBufferCell) {
   const starts: number[] = [];
   const ends: number[] = [];
-  let column = 0;
-  while (column < line.length && starts.length < textLength) {
-    const cell = line.getCell(column, reusable);
-    if (!cell) break;
-    const width = cell.getWidth() || 1;
-    const units = cell.getChars().length || 1;
-    for (let offset = 0; offset < units; offset += 1) {
-      starts.push(column);
-      ends.push(column + width);
+  rows.forEach(({ line, textLength }, index) => {
+    // xterm selects in physical cells, including any padding before a wrapped wide glyph.
+    const base = index * cols;
+    let column = 0;
+    let units = 0;
+    while (column < cols && units < textLength) {
+      const cell = line.getCell(column, reusable);
+      if (!cell) break;
+      const width = cell.getWidth() || 1;
+      const chars = cell.getChars() || ' ';
+      // String.indexOf counts UTF-16 units, and lowercasing can expand a character.
+      const foldedLength = chars.toLowerCase().length;
+      for (let offset = 0; offset < foldedLength; offset += 1) {
+        starts.push(base + column);
+        ends.push(base + column + width);
+      }
+      units += chars.length;
+      column += width;
     }
-    column += width;
-  }
+  });
   return { starts, ends };
 }
 
 export const findTerminalSearchMatches = (
-  terminal: Pick<Terminal, 'buffer'>,
+  terminal: Pick<Terminal, 'buffer' | 'cols'>,
   query: string
 ): TerminalSearchMatch[] => {
-  const trimmedQuery = query.trim();
-  const normalizedQuery = trimmedQuery.toLowerCase();
+  const normalizedQuery = foldSearchText(query.trim());
   if (!normalizedQuery) {
     return [];
   }
@@ -75,34 +62,42 @@ export const findTerminalSearchMatches = (
   const reusable = buffer.getNullCell();
   const matches: TerminalSearchMatch[] = [];
 
-  for (let row = 0; row < buffer.length; row += 1) {
-    const line = buffer.getLine(row);
-    if (!line) {
-      continue;
-    }
+  const { cols } = terminal;
+  let row = 0;
+  let line = buffer.getLine(row);
+  while (line) {
+    const firstRow = row;
+    const rows: SearchRow[] = [];
+    let text = '';
+    do {
+      const part = line.translateToString(true, 0, cols);
+      rows.push({ line, textLength: part.length });
+      text += part;
+      row += 1;
+      line = buffer.getLine(row);
+    } while (line?.isWrapped);
 
-    const text = line.translateToString(true);
-    if (!text.toLowerCase().includes(normalizedQuery)) continue;
-    const foldedText = foldCaseWithOriginalIndices(text);
-    const cells = getCellOffsets(line, text.length, reusable);
+    const foldedText = foldSearchText(text);
+    if (!foldedText.includes(normalizedQuery)) continue;
+    const cells = getCellOffsets(rows, cols, reusable);
     let searchFrom = 0;
-    while (searchFrom <= foldedText.text.length - normalizedQuery.length) {
-      const foldedColumn = foldedText.text.indexOf(normalizedQuery, searchFrom);
+    while (searchFrom <= foldedText.length - normalizedQuery.length) {
+      const foldedColumn = foldedText.indexOf(normalizedQuery, searchFrom);
       if (foldedColumn === -1) {
         break;
       }
 
       const foldedEnd = foldedColumn + normalizedQuery.length - 1;
-      const column = cells.starts[foldedText.originalStarts[foldedColumn]];
-      const end = cells.ends[foldedText.originalEnds[foldedEnd] - 1];
-      if (column === undefined || end === undefined) {
+      const start = cells.starts[foldedColumn];
+      const end = cells.ends[foldedEnd];
+      if (start === undefined || end === undefined) {
         break;
       }
 
       matches.push({
-        row,
-        column,
-        length: end - column,
+        row: firstRow + Math.floor(start / cols),
+        column: start % cols,
+        length: end - start,
       });
       searchFrom = foldedColumn + Math.max(1, normalizedQuery.length);
     }

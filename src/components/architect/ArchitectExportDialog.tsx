@@ -50,10 +50,12 @@ export function ArchitectExportDialog({ dialog, onClose }: { dialog: ExportDialo
     if (busy) return;
     setBusy(true); setError("");
     try {
+      let description = exportedName;
       if (format === "archive" && version) {
         const destination = await save({ defaultPath: `${exportedName}.agsdl`, filters: [{ name: "AgSDL", extensions: ["agsdl"] }] });
         if (!destination) return;
         await architectLibrary.exportArchive(version, destination);
+        description = destination.split(/[\\/]/).pop() || destination;
       } else {
         const parent = await open({ directory: true });
         if (!parent) return;
@@ -67,7 +69,7 @@ export function ArchitectExportDialog({ dialog, onClose }: { dialog: ExportDialo
         await architectLibrary.exportProject(ref, `${parent}/${exportedName}`);
       }
       notify.success(version ? t("agsdl.architect.export.doneVersion", { number: version.number }) : t("agsdl.architect.export.doneDraft"),
-        { description: format === "archive" ? `${exportedName}.agsdl` : exportedName });
+        { description });
       onClose();
     } catch (failure) {
       setError(agsdlErrorText(failure, t, "agsdl.architect.export.failed"));

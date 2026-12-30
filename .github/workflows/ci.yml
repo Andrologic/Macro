@@ -289,18 +289,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Both slices need the same test inventory. Argentic's macOS file
-          # reader and its platform-specific tests require Apple Silicon.
-          - os: macos-15
+          - os: macos-15-intel
             partition: 'slice:1/2'
             recovery: false
-          - os: macos-15
+          - os: macos-26
             partition: 'slice:2/2'
             recovery: true
     env:
-      ARGENTIC_REQUIRE_NATIVE_READER: '1'
+      # Swift's Intel runtime uses @rpath even when Cargo finds it at link time.
+      CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: '-C link-arg=-Wl,-rpath,/usr/lib/swift'
       CARGO_PROFILE_DEV_DEBUG: 'line-tables-only'
       CARGO_PROFILE_TEST_DEBUG: 'line-tables-only'
+      ARGENTIC_REQUIRE_NATIVE_READER: '1'
     steps: *argentic-steps
 
   linux:

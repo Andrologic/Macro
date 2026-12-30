@@ -2013,14 +2013,35 @@ fn resolve_template_destination_for_tests(
     ))
 }
 
-fn create_skill_template_at(
+struct PreparedSkillTemplate {
+    name: String,
+    contents: String,
+}
+
+fn prepare_skill_template(
     request: &SkillTemplateCreateRequest,
+) -> CommandResult<PreparedSkillTemplate> {
+    let name = normalize_created_skill_name(&request.name)?;
+    let description = normalize_created_skill_description(&request.description)?;
+    let contents = format!(
+        "---\nname: {}\ndescription: {}\n---\n\n# {}\n\nUse this skill when {}.\n\n## Instructions\n\n- Add concise, specific guidance for Macro here.\n",
+        name,
+        yaml_double_quote(&description),
+        name,
+        description.trim_end_matches('.')
+    );
+    let parsed = parse_skill_text(&Path::new(&name).join(SKILL_FILE), &contents);
+    if !parsed.is_valid || !parsed.spec_compliant {
+        return Err(invalid_installable_skill_error(&parsed));
+    }
+    Ok(PreparedSkillTemplate { name, contents })
+}
+
+fn create_skill_template_at(
+    template: PreparedSkillTemplate,
     destination_base: PathBuf,
     source: SkillSourceDto,
 ) -> CommandResult<SkillTemplateCreateResponse> {
-    let name = normalize_created_skill_name(&request.name)?;
-    let description = normalize_created_skill_description(&request.description)?;
-
     fs::create_dir_all(&destination_base).map_err(|error| {
         command_error(format!(
             "Failed to create skills folder {}: {}",
@@ -2035,7 +2056,7 @@ fn create_skill_template_at(
             error
         ))
     })?;
-    let destination = destination_base.join(&name);
+    let destination = destination_base.join(&template.name);
     if destination.exists() {
         return Err(command_error(format!(
             "A skill already exists at {}.",
@@ -2052,14 +2073,7 @@ fn create_skill_template_at(
     })?;
 
     let skill_file_path = destination.join(SKILL_FILE);
-    let template = format!(
-        "---\nname: {}\ndescription: {}\n---\n\n# {}\n\nUse this skill when {}.\n\n## Instructions\n\n- Add concise, specific guidance for Macro here.\n",
-        name,
-        yaml_double_quote(&description),
-        name,
-        description.trim_end_matches('.')
-    );
-    fs::write(&skill_file_path, template).map_err(|error| {
+    fs::write(&skill_file_path, template.contents).map_err(|error| {
         command_error(format!(
             "Failed to write skill template {}: {}",
             skill_file_path.display(),
@@ -2092,6 +2106,7 @@ pub async fn skills_create_template(
         project_id,
         project_roots,
     };
+    let template = prepare_skill_template(&request)?;
     let (destination_base, source) = resolve_configured_destination(
         manager.inner(),
         &request.destination_kind,
@@ -2100,7 +2115,7 @@ pub async fn skills_create_template(
         &request.project_roots,
     )
     .await?;
-    create_skill_template_at(&request, destination_base, source)
+    create_skill_template_at(template, destination_base, source)
 }
 
 #[tauri::command]
@@ -2530,8 +2545,9 @@ mod tests {
             project_id,
             project_roots,
         };
+        let template = prepare_skill_template(&request)?;
         let (destination_base, source) = resolve_template_destination_for_tests(&request)?;
-        create_skill_template_at(&request, destination_base, source)
+        create_skill_template_at(template, destination_base, source)
     }
 
     async fn test_skills_run_script(
@@ -2671,13 +2687,14 @@ mod tests {
         let mut destination = local_install_source(&base);
         destination.root_id = "global-default".into();
         let created = create_skill_template_at(
-            &SkillTemplateCreateRequest {
+            prepare_skill_template(&SkillTemplateCreateRequest {
                 name: "demo".into(),
                 description: "Test alias".into(),
                 destination_kind: "global".into(),
                 project_id: None,
                 project_roots: vec![],
-            },
+            })
+            .unwrap(),
             base.clone(),
             destination,
         )
@@ -3398,6 +3415,16 @@ mod tests {
             .contains("description: \"Use when project work needs focused guidance.\""));
         assert_eq!(created.skill.source.kind, "project");
         assert_eq!(created.skill.source.namespace, "agents");
+
+        let destination = dir.path().join("imported");
+        let installed = install_skill_from_local_source(
+            &skill_dir,
+            &destination,
+            local_install_source(&destination),
+        )
+        .expect("reimport created template");
+        assert_eq!(installed.name, created.skill.name);
+        assert!(installed.spec_compliant);
     }
 
     #[tokio::test]
@@ -3406,19 +3433,26 @@ mod tests {
         let project_root = dir.path().join("project");
         fs::create_dir_all(&project_root).expect("mkdir project");
 
-        let invalid_name = test_skills_create_template(
-            "../".to_string(),
-            "Use when needed.".to_string(),
-            "project".to_string(),
-            Some("project-1".to_string()),
-            vec![SkillProjectRootDto {
-                project_id: "project-1".to_string(),
-                project_name: "Web".to_string(),
-                path: project_root.to_string_lossy().to_string(),
-            }],
-        )
-        .await;
-        assert!(invalid_name.is_err());
+        for name in ["../", "mon_test", "mon--test"] {
+            let invalid_name = test_skills_create_template(
+                name.to_string(),
+                "Use when needed.".to_string(),
+                "project".to_string(),
+                Some("project-1".to_string()),
+                vec![SkillProjectRootDto {
+                    project_id: "project-1".to_string(),
+                    project_name: "Web".to_string(),
+                    path: project_root.to_string_lossy().to_string(),
+                }],
+            )
+            .await;
+            assert!(invalid_name.is_err());
+            assert!(project_root
+                .read_dir()
+                .expect("read project")
+                .next()
+                .is_none());
+        }
 
         let unavailable_project = test_skills_create_template(
             "helper".to_string(),

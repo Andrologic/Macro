@@ -159,6 +159,33 @@ describe("runAssistantStream", () => {
     expect(events).toEqual(["append:done", "persist"]);
   });
 
+  test("handles an already aborted signal once without starting the transport", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const transport = mock(async () => undefined);
+    const events: string[] = [];
+
+    await runAssistantStream({
+      ...minimalStreamOptions,
+      signal: controller.signal,
+      lifecycle: {
+        appendTokenChunk: (chunk) => { events.push(chunk); },
+        onComplete: () => { events.push("complete"); },
+        onError: () => { events.push("error"); },
+        onAbort: async (controls) => {
+          events.push("abort");
+          await Promise.resolve();
+          controls.flushNow();
+          events.push("persisted");
+        },
+      },
+      streamChatImpl: transport,
+    });
+
+    expect(transport).not.toHaveBeenCalled();
+    expect(events).toEqual(["abort", "persisted"]);
+  });
+
   test("flushes buffered tokens before invoking the abort lifecycle", async () => {
     const events: string[] = [];
     const controller = new AbortController();

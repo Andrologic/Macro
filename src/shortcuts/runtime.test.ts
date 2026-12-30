@@ -78,6 +78,8 @@ describe('shortcut runtime', () => {
   });
 
   it('detects conflicts only when shortcut contexts can overlap', () => {
+    expect(shortcutsCanConflict('app.openSettings', 'app.closeSettings')).toBe(false);
+    expect(shortcutsCanConflict('app.openSettings', 'app.switchMode.architect')).toBe(true);
     expect(shortcutsCanConflict('app.closeSettings', 'app.switchMode.architect')).toBe(false);
     expect(shortcutsCanConflict('chat.historyPrevious', 'chat.newConversation')).toBe(false);
     expect(shortcutsCanConflict('chat.newConversation', 'app.switchMode.chat')).toBe(true);

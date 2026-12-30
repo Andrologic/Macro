@@ -82,25 +82,46 @@ async fn configured_speech_providers(
     Ok(providers)
 }
 
-async fn patch_speech_providers(
+async fn patch_speech_provider(
     manager: &ConfigManager,
-    providers: serde_json::Map<String, Value>,
+    id: &str,
+    definition: Option<Value>,
 ) -> CommandResult<()> {
     let document = manager
         .get_document(ConfigDocumentKind::Providers, ConfigScope::User)
         .await
         .map_err(|error| command_error(error.message))?;
+    let escaped = id.replace('~', "~0").replace('/', "~1");
+    let path = format!("/speechProviders/{escaped}");
+    let mut patch = Vec::with_capacity(2);
+    let op = if definition.is_some() {
+        if !document.value["speechProviders"].is_object() {
+            patch.push(JsonPatchOperation {
+                op: "add".to_string(),
+                path: "/speechProviders".to_string(),
+                from: None,
+                value: Some(serde_json::json!({})),
+            });
+        }
+        "add"
+    } else {
+        if document.value.pointer(&path).is_none() {
+            return Ok(());
+        }
+        "remove"
+    };
+    patch.push(JsonPatchOperation {
+        op: op.to_string(),
+        path,
+        from: None,
+        value: definition,
+    });
     manager
         .apply_patch(ConfigPatchRequest {
             kind: ConfigDocumentKind::Providers,
             scope: ConfigScope::User,
             expected_etag: document.etag,
-            patch: vec![JsonPatchOperation {
-                op: "add".to_string(),
-                path: "/speechProviders".to_string(),
-                from: None,
-                value: Some(Value::Object(providers)),
-            }],
+            patch,
             source: ConfigChangeSource::UserInterface,
         })
         .await
@@ -171,50 +192,57 @@ pub async fn speech_create_provider_config(
     let lock = provider_mutation_lock("speech:create");
     let _guard = lock.lock_owned().await;
     crate::secrets::blocking::with_guard(_guard, async {
-    let id = format!("speech-{}", uuid::Uuid::new_v4().simple());
-    let document = config_manager
-        .effective_user_document(ConfigDocumentKind::Providers)
-        .await;
-    let mut providers = document
-        .get("speechProviders")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    providers.insert(
-        id.clone(),
-        serde_json::json!({
+        let id = format!("speech-{}", uuid::Uuid::new_v4().simple());
+        let definition = serde_json::json!({
             "providerType": provider_type.trim(),
             "name": name.trim(),
             "baseUrl": base_url.trim(),
             "model": model.trim(),
             "enabled": is_enabled,
             "isLocal": is_local
-        }),
-    );
-    patch_speech_providers(config_manager.inner(), providers.clone()).await?;
-
-    if let Some(api_key) = api_key.filter(|value| !value.trim().is_empty()) {
-        if let Err(error) = secrets::set_api_key_async(&secret_id(&id), api_key.trim()).await {
-            providers.remove(&id);
-            if let Err(patch_error) =
-                patch_speech_providers(config_manager.inner(), providers).await
+        });
+        create_speech_provider(config_manager.inner(), &id, definition, async {
+            if let Some(key) = api_key
+                .as_deref()
+                .map(str::trim)
+                .filter(|key| !key.is_empty())
             {
-                tracing::error!(
-                    "Failed to roll back speech provider {} after API key persistence error: {patch_error:?}",
-                    id
-                );
+                secrets::set_api_key_async(&secret_id(&id), key)
+                    .await
+                    .map_err(|error| {
+                        command_error(format!(
+                            "Failed to persist speech provider API key: {error}"
+                        ))
+                    })?;
             }
-            return Err(command_error(format!(
-                "Failed to persist speech provider API key: {error}"
-            )));
+            Ok(())
+        })
+        .await?;
+        configured_speech_providers(config_manager.inner())
+            .await?
+            .into_iter()
+            .find(|provider| provider.id == id)
+            .ok_or_else(|| command_error("Le fournisseur vocal créé est introuvable."))
+    })
+    .await
+}
+
+async fn create_speech_provider(
+    manager: &ConfigManager,
+    id: &str,
+    definition: Value,
+    persist_secret: impl std::future::Future<Output = CommandResult<()>>,
+) -> CommandResult<()> {
+    patch_speech_provider(manager, id, Some(definition)).await?;
+    if let Err(error) = persist_secret.await {
+        if let Err(patch_error) = patch_speech_provider(manager, id, None).await {
+            tracing::error!(
+                "Failed to roll back speech provider {id} after API key persistence error: {patch_error:?}"
+            );
         }
+        return Err(error);
     }
-    configured_speech_providers(config_manager.inner())
-        .await?
-        .into_iter()
-        .find(|provider| provider.id == id)
-        .ok_or_else(|| command_error("Le fournisseur vocal créé est introuvable."))
-    }).await
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]
@@ -284,26 +312,17 @@ pub async fn speech_update_provider_config(
             .map_err(|error| command_error(format!("Failed to update speech secret: {error}")))?;
         }
 
-        let document = config_manager
-            .effective_user_document(ConfigDocumentKind::Providers)
-            .await;
-        let mut providers = document
-            .get("speechProviders")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        providers.insert(
-            params.id.clone(),
-            serde_json::json!({
-                "providerType": next_type.trim(),
-                "name": next_name.trim(),
-                "baseUrl": next_base_url.trim(),
-                "model": next_model.trim(),
-                "enabled": params.is_enabled.unwrap_or(previous.is_enabled),
-                "isLocal": next_is_local
-            }),
-        );
-        if let Err(error) = patch_speech_providers(config_manager.inner(), providers).await {
+        let definition = serde_json::json!({
+            "providerType": next_type.trim(),
+            "name": next_name.trim(),
+            "baseUrl": next_base_url.trim(),
+            "model": next_model.trim(),
+            "enabled": params.is_enabled.unwrap_or(previous.is_enabled),
+            "isLocal": next_is_local
+        });
+        if let Err(error) =
+            patch_speech_provider(config_manager.inner(), &params.id, Some(definition)).await
+        {
             if params.api_key.is_some() {
                 let _ = match previous_api_key {
                     Some(previous) => {
@@ -322,8 +341,99 @@ pub async fn speech_update_provider_config(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_managed_provider, validate_provider_fields};
+    use super::{
+        command_error, create_speech_provider, delete_speech_provider, is_managed_provider,
+        patch_speech_provider, validate_provider_fields, ConfigDocumentKind, ConfigManager,
+    };
     use crate::ai::macro_ai;
+
+    #[tokio::test]
+    async fn failed_speech_key_write_rolls_back_only_the_created_profile() {
+        use tokio::sync::oneshot;
+
+        let temp = tempfile::tempdir().unwrap();
+        let manager = ConfigManager::initialize(temp.path().join("config"))
+            .await
+            .unwrap();
+        let document = manager
+            .effective_user_document(ConfigDocumentKind::Providers)
+            .await;
+        let mut profile = document["speechProviders"]["openai-speech"].clone();
+        patch_speech_provider(&manager, "speech-b", Some(profile.clone()))
+            .await
+            .unwrap();
+
+        let (writing, started) = oneshot::channel();
+        let (edited, resume) = oneshot::channel();
+        let creation = create_speech_provider(&manager, "speech-a", profile.clone(), async move {
+            writing.send(()).unwrap();
+            resume.await.unwrap();
+            Err(command_error("Simulated key write failure"))
+        });
+        let edit = async {
+            started.await.unwrap();
+            let document = manager
+                .effective_user_document(ConfigDocumentKind::Providers)
+                .await;
+            assert_eq!(document["speechProviders"]["speech-a"], profile);
+            profile["model"] = "updated-model".into();
+            patch_speech_provider(&manager, "speech-b", Some(profile.clone()))
+                .await
+                .unwrap();
+            edited.send(()).unwrap();
+        };
+        let (result, ()) = tokio::join!(creation, edit);
+        assert_eq!(result.unwrap_err().message, "Simulated key write failure");
+        let document = manager
+            .effective_user_document(ConfigDocumentKind::Providers)
+            .await;
+        assert!(document["speechProviders"].get("speech-a").is_none());
+        assert_eq!(document["speechProviders"]["speech-b"], profile);
+    }
+
+    #[tokio::test]
+    async fn deleting_speech_provider_preserves_concurrent_profile_edit() {
+        use tokio::sync::Barrier;
+
+        let temp = tempfile::tempdir().unwrap();
+        let manager = ConfigManager::initialize(temp.path().join("config"))
+            .await
+            .unwrap();
+        let document = manager
+            .effective_user_document(ConfigDocumentKind::Providers)
+            .await;
+        let mut profile = document["speechProviders"]["openai-speech"].clone();
+        patch_speech_provider(&manager, "speech-a", Some(profile.clone()))
+            .await
+            .unwrap();
+        patch_speech_provider(&manager, "speech-b", Some(profile.clone()))
+            .await
+            .unwrap();
+
+        let barrier = Barrier::new(2);
+        let deletion = delete_speech_provider(&manager, "speech-a", async {
+            barrier.wait().await;
+            barrier.wait().await;
+            Ok(())
+        });
+        let edit = async {
+            barrier.wait().await;
+            profile["model"] = "updated-model".into();
+            patch_speech_provider(&manager, "speech-b", Some(profile)).await?;
+            barrier.wait().await;
+            Ok(())
+        };
+        tokio::try_join!(deletion, edit).unwrap();
+
+        let document = manager
+            .effective_user_document(ConfigDocumentKind::Providers)
+            .await;
+        assert!(document["speechProviders"].get("speech-a").is_none());
+        assert_eq!(
+            document["speechProviders"]["speech-b"]["model"],
+            "updated-model"
+        );
+    }
 
     #[test]
     fn rejects_plain_http_for_remote_speech_providers() {
@@ -400,37 +510,51 @@ pub async fn speech_delete_provider_config(
     let lock = provider_mutation_lock(&secret_id(&id));
     let _guard = lock.lock_owned().await;
     crate::secrets::blocking::with_guard(_guard, async {
-    configured_speech_providers(config_manager.inner())
-        .await?
-        .into_iter()
-        .find(|provider| provider.id == id)
-        .ok_or_else(|| command_error(format!("Speech provider {id} not found.")))?;
-    let document = config_manager
-        .effective_user_document(ConfigDocumentKind::Providers)
+        let key = secret_id(&id);
+        let mut removed_secret = None;
+        let result = delete_speech_provider(config_manager.inner(), &id, async {
+            let previous = secrets::get_api_key_async(&key).await.map_err(|error| {
+                command_error(format!("Failed to access speech provider API key: {error}"))
+            })?;
+            secrets::delete_api_key_async(&key)
+                .await
+                .map_err(|error| command_error(format!("Failed to delete speech secret: {error}")))?;
+            removed_secret = previous;
+            Ok(())
+        })
         .await;
-    let mut providers = document
-        .get("speechProviders")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    providers.remove(&id);
-    let previous_secret = secrets::get_api_key_async(&secret_id(&id)).await.map_err(|error| {
-        command_error(format!("Failed to access speech provider API key: {error}"))
-    })?;
-    secrets::delete_api_key_async(&secret_id(&id)).await
-        .map_err(|error| command_error(format!("Failed to delete speech secret: {error}")))?;
-    if let Err(error) = patch_speech_providers(config_manager.inner(), providers).await {
-        if let Some(previous_secret) = previous_secret.as_deref() {
-            if let Err(restore_error) = secrets::set_api_key_async(&secret_id(&id), previous_secret).await {
-                tracing::error!(
-                    "Failed to restore speech secret for {id} after failed config update: {restore_error}"
-                );
+        if result.is_err() {
+            if let Some(previous) = removed_secret {
+                if let Err(error) = secrets::set_api_key_async(&key, &previous).await {
+                    tracing::error!(
+                        "Failed to restore speech secret for {id} after failed config update: {error}"
+                    );
+                }
             }
         }
-        return Err(error);
+        result
+    })
+    .await
+}
+
+async fn delete_speech_provider(
+    manager: &ConfigManager,
+    id: &str,
+    delete_secret: impl std::future::Future<Output = CommandResult<()>>,
+) -> CommandResult<()> {
+    let document = manager
+        .effective_user_document(ConfigDocumentKind::Providers)
+        .await;
+    if document
+        .get("speechProviders")
+        .and_then(|providers| providers.get(id))
+        .is_none()
+    {
+        return Err(command_error(format!("Speech provider {id} not found.")));
     }
-    Ok(())
-    }).await
+
+    delete_secret.await?;
+    patch_speech_provider(manager, id, None).await
 }
 
 #[tauri::command]

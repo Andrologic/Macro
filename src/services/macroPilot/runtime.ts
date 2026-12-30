@@ -41,7 +41,15 @@ export class PilotRuntime {
   getStatus() { return this.status; }
   subscribe(listener: () => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
   private publish(status: PilotRuntimeStatus) { this.status = status; this.listeners.forEach(listener => listener()); }
-  async retry() { this.identity = null; if (!this.started) await this.start(); else await this.synchronize(); }
+  private retrying: Promise<void> | null = null;
+  retry(): Promise<void> {
+    if (this.retrying) return this.retrying;
+    this.identity = null;
+    this.retrying = (this.started ? this.synchronize() : this.start()).finally(() => {
+      this.retrying = null;
+    });
+    return this.retrying;
+  }
   private kernel: PilotKernel | null = null;
   private content: ContentHost | null = null;
   private controller: AbortController | null = null;
@@ -88,11 +96,10 @@ export class PilotRuntime {
         }
       }
       if (signal.aborted || this.sending) return;
-      return this.transfers.receive({ connection });
-    };
-    const pending = listen().then(async () => {
+      await this.transfers.receive({ connection });
       if (!signal.aborted) await this.ports.chat().refreshConversationMetadata();
-    }).catch(error => {
+    };
+    const pending = listen().catch(error => {
       // A failed receive ends this listener only; it never degrades phone Pilot.
       if (signal.aborted || this.sending) return;
       const code = object(error).message;
@@ -102,6 +109,15 @@ export class PilotRuntime {
       if (this.receiving === pending) this.receiving = null;
     });
     this.receiving = pending;
+  }
+  private async refreshAfterSend(signal: AbortSignal) {
+    if (signal.aborted) return;
+    try {
+      await this.ports.chat().refreshConversationMetadata();
+    } catch {
+      // The relay decision is authoritative even if the local list is stale.
+      void frontendLog({ level: 'error', scope: 'frontend', message: '[Frontend:PilotTransferRefresh]' }).catch(() => undefined);
+    }
   }
   async sendConversation(conversationId: string, targetInstanceId: string, selection: { providerId: string; modelId: string }): Promise<string> {
     const signal = this.controller?.signal, generation = this.generation;
@@ -125,10 +141,10 @@ export class PilotRuntime {
       } catch (error) {
         const outcome = transferOutcome(error);
         if (!outcome) throw error;
-        if (!signal.aborted) await this.ports.chat().refreshConversationMetadata();
+        await this.refreshAfterSend(signal);
         throw new TransferOutcomeError(outcome);
       }
-      if (!signal.aborted) await this.ports.chat().refreshConversationMetadata();
+      await this.refreshAfterSend(signal);
       return targetConversationId;
     } finally { this.sending = false; this.receiveTransfer(signal); }
   }

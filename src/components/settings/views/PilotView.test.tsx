@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { PilotAccountCatalog, PilotPublicState, PilotAccessRequest } from '../../../services/macroPilot/nativeClient';
 import type { PilotVaultStatus } from '../../../services/tauriIpc';
 
+const retryRuntimeMock = mock(async (): Promise<void> => undefined);
 const initializeMock = mock(async () => undefined);
 const resumeVaultAccessMock = mock(async () => undefined);
 const reconcileNotExecutedMock = mock(async (_key: string) => undefined);
@@ -96,7 +97,7 @@ mock.module('../../../composition/macroPilotDesktop', () => ({
   macroPilotRuntime: {
     getStatus: () => runtimeStatus,
     subscribe: (listener: () => void) => { runtimeListener = listener; return () => { runtimeListener = undefined; }; },
-    retry: async () => undefined,
+    retry: retryRuntimeMock,
     getIndeterminate: () => indeterminate,
     reconcileNotExecuted: reconcileNotExecutedMock,
   },
@@ -131,6 +132,7 @@ describe('PilotView', () => {
     pilotState.deleteAccount.mockClear(); pilotState.resolveAccess.mockClear();
     pilotState.logout.mockClear();
     runtimeStatus = 'running';
+    retryRuntimeMock.mockClear();
     indeterminate = [{
       key: '["session:phone","reply:01"]',
       commandId: 'command:reply:01',
@@ -228,6 +230,22 @@ describe('PilotView', () => {
     expect(reconcileNotExecutedMock).toHaveBeenCalledWith('["session:phone","reply:01"]');
     expect(notifySuccessMock).toHaveBeenCalledTimes(1);
   });
+  it('blocks duplicate runtime retries and re-enables retry after rejection', async () => {
+    await showAccount();
+    runtimeStatus = 'unavailable';
+    await act(async () => { runtimeListener?.(); });
+    let rejectRetry!: (error: Error) => void;
+    retryRuntimeMock.mockImplementationOnce(() => new Promise<void>((_, reject) => { rejectRetry = reject; }));
+    const retry = button('Retry');
+    await act(async () => { retry.click(); retry.click(); });
+    expect(retryRuntimeMock).toHaveBeenCalledTimes(1);
+    expect(button('Reconnecting…').disabled).toBe(true);
+    await act(async () => { rejectRetry(new Error('Unavailable')); });
+    expect(button('Retry').disabled).toBe(false);
+    await act(async () => { button('Retry').click(); });
+    expect(retryRuntimeMock).toHaveBeenCalledTimes(2);
+  });
+
   it('shows unavailable remote access with one retry when troubleshooting is closed or open', async () => {
     await showAccount();
     runtimeStatus = 'unavailable';

@@ -28,6 +28,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../stores/useAppStore';
 import { useChatStore } from '../../stores/useChatStore';
 import { useConversationArchiveStore } from '../../stores/useConversationArchiveStore';
+import { selectSystemArtifactMessageIds } from '../../services/agsdl/conversationArtifacts';
 import { useCitationsStore } from '../../stores/useCitationsStore';
 import { ActionableErrorCallout } from '../shared/ActionableErrorCallout';
 import { presentServiceError, resolveDegradedErrorPresentation } from '../../services/degradedErrorPresentation';
@@ -287,6 +288,7 @@ const ComposerFallbackStatus: React.FC = () => (
 const EMPTY_RENDER_MESSAGES: ChatMessage[] = [];
 const CHAT_TRANSCRIPT_ITEM_GAP = 24;
 const CHAT_ARCHITECT_ACTION_ITEM_GAP = 8;
+const getTranscriptItemKey = (item: ChatTranscriptItem) => item.key;
 const CHAT_COMPACTION_ROW_ESTIMATED_SIZE = 40;
 const EMPTY_SESSION_COMPACTION_EVENTS: {
   id: string;
@@ -726,9 +728,9 @@ export const ChatMessageRowBase: React.FC<ChatMessageRowProps> = ({
   const { t } = useTranslation();
   const [archiveOpen, setArchiveOpen] = useState(false);
   const message = virtualMessage.item.message;
-  const hasSystemCard = useCitationsStore(state => message.role === 'assistant' && state.citations.some(citation =>
-    citation.messageId === message.id && citation.source.startsWith('macro-system-artifact:'),
-  ));
+  const hasSystemCard = useCitationsStore(state =>
+    message.role === 'assistant' && selectSystemArtifactMessageIds(state.citations).has(message.id),
+  );
   const historicalDate = message.portable_history ? messageDisplayDate(message) : null;
   const observedRow = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => retainArchiveImages(messageImages), [messageImages]);
@@ -1873,7 +1875,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   const activePrivateCall = mode === 'Chat' && !isSelectedConversationArchived && privateCall?.conversationId === selectedConversationId
     ? privateCall : null;
   // Scroll magnetism: auto-scroll while assistant work can append visible status rows.
-  const { scrollContainerRef, separatorState } = useScrollMagnet(
+  const { scrollContainerRef, separatorState, detachForMessageJump } = useScrollMagnet(
     isTranscriptActivityActive,
     [transcriptItems, activePrivateCall],
   );
@@ -1909,7 +1911,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     capturePosition,
   } = useVirtualMessages(transcriptItems, {
     parentRef: scrollContainerRef,
-    getItemKey: (item) => item.key,
+    getItemKey: getTranscriptItemKey,
     initialPosition: resume?.position,
     estimateSize: estimateRow,
     overscan: isTranscriptActivityActive ? 10 : 6,
@@ -1967,13 +1969,20 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
     };
 
-    requestAnimationFrame(() => {
+    const isCurrentJump = () =>
+      pendingConversationJumpRef.current === pendingConversationId &&
+      useChatStore.getState().selectedConversationId === pendingConversationId;
+
+    let frame = requestAnimationFrame(() => {
+      if (!isCurrentJump()) return;
       jumpToBottom();
-      requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (!isCurrentJump()) return;
         jumpToBottom();
         pendingConversationJumpRef.current = null;
       });
     });
+    return () => cancelAnimationFrame(frame);
   }, [transcriptItems.length, scrollContainerRef, scrollToMessageIndex, selectedConversationId]);
 
   const attachmentContextChanged = useCallback(() => new Error(t(
@@ -2061,7 +2070,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
       }
 
       if (originalContextKey !== renderedComposerDraftContextKeyRef.current && targetContextKey !== renderedComposerDraftContextKeyRef.current) {
-        throw new Error('Composer changed during image import');
+        notify.error(t('chat.imageImportContextChanged', 'Conversation changed. Images were not added; select them again.'));
+        return false;
       }
       if (nextImages.length > 0) {
         setComposerImages((prev) => [...prev, ...nextImages]);
@@ -2080,9 +2090,13 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   };
 
   const handleComposerPaste = async (event: React.ClipboardEvent<HTMLElement>) => {
-    if (isComposerDisabled || isSpeechEnhancing || attachmentImportInFlightRef.current) return;
+    if (isComposerDisabled || isSpeechEnhancing) return;
     const files = consumeComposerImagePaste(event);
     if (files.length === 0) return;
+    if (attachmentImportInFlightRef.current) {
+      notify.warning(t('chat.contextToolbox.importBusy', 'An attachment import is already in progress. Try again when it finishes.'));
+      return;
+    }
     attachmentImportInFlightRef.current = true;
     setIsAttachingFiles(true);
     try {
@@ -2220,7 +2234,11 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
   ]);
 
   const addComposerFiles = async (files: readonly File[]) => {
-    if (isComposerDisabled || isSpeechEnhancing || attachmentImportInFlightRef.current || composerEditSession) return;
+    if (attachmentImportInFlightRef.current) {
+      notify.warning(t('chat.contextToolbox.importBusy', 'An attachment import is already in progress. Try again when it finishes.'));
+      return;
+    }
+    if (isComposerDisabled || isSpeechEnhancing || composerEditSession) return;
     const originalContextKey = renderedComposerDraftContextKeyRef.current;
     attachmentImportInFlightRef.current = true;
     setIsAttachingFiles(true);
@@ -2868,6 +2886,8 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
 
       const targetIndex = messageIndexById.get(messageId);
       if (typeof targetIndex === 'number') {
+        pendingConversationJumpRef.current = null;
+        detachForMessageJump();
         scrollToMessageIndex(targetIndex, { align: 'center' });
       }
 
@@ -2887,7 +2907,7 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
     return () => {
       window.removeEventListener('macro:focus-message', handleFocusMessage as EventListener);
     };
-  }, [messageIndexById, scrollToMessageIndex]);
+  }, [detachForMessageJump, messageIndexById, scrollToMessageIndex]);
 
   const modelControls = (
     <div className="flex w-full min-w-0 flex-wrap items-center gap-2" data-tour-id="chat-control-row">
@@ -3411,7 +3431,9 @@ const ChatZone: React.FC<ChatZoneProps> = ({ headerActions }) => {
                           disabled={isComposerDisabled}
                           label={t('speech.button.start', 'Start dictation')}
                           recordingLabel={t('speech.button.stop', 'Stop dictation')}
-                          transcribingLabel={t('speech.button.transcribing', 'Transcribing')}
+                          requestingPermissionLabel={t('speech.button.requestingPermission', 'Requesting microphone access')}
+                          transcribingLabel={t('speech.button.transcribing', 'Audio sent · Transcribing')}
+                          enhancingLabel={t('speech.button.enhancing', 'Transcript received · Smart cleanup')}
                           onToggle={() => {
                             void speechDictation.toggle();
                           }}

@@ -317,6 +317,50 @@ it("validates launch fields before sending a typed object for the chosen version
   expect(requests[0].launchValues).not.toHaveProperty("limit");
 });
 
+it("keeps separate text and JSON drafts across version changes and a failed launch", async () => {
+  const second = { ...archive, number: 2 };
+  const requests: LaunchRequest[] = [];
+  installTauriRuntimeMock(async (command, input) => {
+    if (command === "architect_list_projects") return [{ id: "project", name: "Project" }];
+    if (command === "architect_list_blueprints") return [{ id: archive.blueprintId, name: "System" }];
+    if (command === "architect_list_versions") return [archive, second].map(version => ({ ...version, storageState: "archive", note: null }));
+    if (command === "architect_launch_run_systems") return [];
+    if (command === "architect_launch_prepare") {
+      const version = (input as { version: VersionKey }).version;
+      return preview({ version, startMessageRequired: true, runInputSchema: version.number === 2 ? { type: "object" } : null });
+    }
+    if (command === "architect_launch_start") {
+      requests.push((input as { request: LaunchRequest }).request);
+      if (requests.length === 1) throw new Error("Launch failed");
+      return receipt;
+    }
+    throw new Error(command);
+  });
+  await show(archive);
+  const message = () => dialog().querySelector<HTMLTextAreaElement>("#launch-start-message")!;
+  const chooseVersion = (number: number) => act(async () => {
+    const select = dialog().querySelector<HTMLSelectElement>('select[id$="-version"]')!;
+    select.value = String(number);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await fillField(message(), "Review");
+  await act(async () => dialog().querySelector<HTMLButtonElement>("button[aria-expanded][aria-controls]")!.click());
+  await chooseVersion(2);
+  expect(message().value).toBe("");
+  expect(submit().disabled).toBe(true);
+  const json = '{"ticket":42}';
+  await fillField(message(), json);
+  await act(async () => submit().click());
+  expect(requests[0]).toMatchObject({ version: second, startMessage: json });
+  expect(message().value).toBe(json);
+  await chooseVersion(1);
+  expect(message().value).toBe("Review");
+  await chooseVersion(2);
+  expect(message().value).toBe(json);
+  await act(async () => submit().click());
+  expect(requests[1]).toMatchObject({ version: second, startMessage: json });
+});
+
 it("preserves the text of the free-form message for versions without fields", async () => {
   const requests: LaunchRequest[] = [];
   install((command, input) => {
@@ -346,3 +390,122 @@ it("keeps the first step instruction on a local launch without repeating an iden
   await act(async () => submit().click());
   expect(requests[0].startMessage).toBe(entryPrompt);
 });
+
+async function showCatalog() {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => { root!.render(<ArchitectLaunchDialog />); });
+}
+
+async function catalogOptions() {
+  const toggle = dialog().querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+  if (toggle.getAttribute("aria-expanded") === "false") await act(async () => toggle.click());
+  return Array.from(document.querySelectorAll<HTMLButtonElement>("[data-macro-dialog-portal] button"));
+}
+
+function installCatalog(projectNames: string[], failures = new Set<string>(), versions = [1]) {
+  const started: VersionKey[] = [];
+  installTauriRuntimeMock(async (command, input) => {
+    if (command === "architect_list_projects") return projectNames.map((name, index) => ({ id: String(index), name }));
+    if (command === "architect_list_blueprints") {
+      if (failures.has(input!.projectId as string)) throw new Error("project unavailable");
+      return [{ id: `system-${input!.projectId}`, name: "Review" }];
+    }
+    if (command === "architect_list_versions") {
+      if (failures.has(input!.blueprintId as string)) throw new Error("versions unavailable");
+      return versions.map(number => ({ blueprintId: input!.blueprintId, number, storageState: "archive" }));
+    }
+    if (command === "architect_launch_prepare") return preview({ version: input!.version as VersionKey });
+    if (command === "architect_launch_start") {
+      started.push((input!.request as LaunchRequest).version);
+      return receipt;
+    }
+    if (command === "architect_launch_run_systems") return [];
+    throw new Error(command);
+  });
+  return started;
+}
+
+it("keeps the chosen version launchable when retrying a partial catalog reveals a newer version", async () => {
+  const failures = new Set(["0", "system-1"]);
+  const versions = [1];
+  const started = installCatalog(["Alpha", "Beta", "Gamma"], failures, versions);
+  await showCatalog();
+  const options = await catalogOptions();
+  expect(options.map(option => option.textContent)).toEqual(["Review"]);
+  await act(async () => options[0].click());
+  expect(submit().disabled).toBe(false);
+  const retry = dialog().querySelector<HTMLButtonElement>("[role=alert] button")!;
+  failures.clear();
+  versions.push(2);
+  await act(async () => retry.click());
+  expect(dialog().querySelector("[role=alert]")).toBeNull();
+  expect((await catalogOptions()).map(option => option.textContent)).toEqual(["Review · Alpha", "Review · Beta", "Review · Gamma"]);
+  await act(async () => submit().click());
+  expect(started).toEqual([{ blueprintId: "system-2", number: 1 }]);
+});
+
+it("leaves consent and offers another retry when a partial catalog reload fails", async () => {
+  let reads = 0;
+  let failReload!: (reason: Error) => void;
+  installTauriRuntimeMock(async (command, input) => {
+    if (command === "architect_list_projects") {
+      if (++reads === 2) return new Promise((_, reject) => { failReload = reject; });
+      return [{ id: "project", name: "Project" }, { id: "other", name: "Other" }];
+    }
+    if (command === "architect_list_blueprints") {
+      if (input!.projectId === "other") {
+        if (reads === 1) throw new Error("project unavailable");
+        return [];
+      }
+      return [{ id: archive.blueprintId, name: "Review" }];
+    }
+    if (command === "architect_list_versions") return [{ ...archive, storageState: "archive" }];
+    if (command === "architect_launch_prepare") return preview({ consentToken: "review" });
+    throw new Error(command);
+  });
+  await showCatalog();
+  const [option] = await catalogOptions();
+  await act(async () => option.click());
+  const retry = () => dialog().querySelector<HTMLButtonElement>("[role=alert] button")!.click();
+  await act(async () => retry());
+  await act(async () => submit().click());
+  expect(submit().textContent).toContain("Allow and launch");
+  await act(async () => failReload(new Error("catalog unavailable")));
+  expect(dialog().querySelector("[role=alert]")?.textContent).toContain("Macro could not list your blueprints.");
+  expect(submit().disabled).toBe(true);
+  await act(async () => retry());
+  expect(dialog().querySelector("[role=alert]")).toBeNull();
+  expect(submit().textContent).toContain("Continue");
+  expect(submit().disabled).toBe(false);
+});
+
+it("distinguishes a failed catalog from an empty catalog on retry", async () => {
+  const projects = ["Alpha"];
+  installCatalog(projects, new Set(["system-0"]));
+  await showCatalog();
+  expect(dialog().textContent).toContain("Macro could not list your blueprints.");
+  expect(dialog().textContent).not.toContain("No blueprint is ready");
+  expect(dialog().textContent).not.toContain("Checking…");
+  expect(submit().hasAttribute("title")).toBe(false);
+  projects.length = 0;
+  await act(async () => dialog().querySelector<HTMLButtonElement>("[role=alert] button")!.click());
+  expect(dialog().querySelector("[role=alert]")).toBeNull();
+  expect(dialog().textContent).toContain("No blueprint is ready");
+  expect(dialog().textContent).not.toContain("Checking…");
+  expect(submit().hasAttribute("title")).toBe(false);
+  expect(submit().disabled).toBe(true);
+});
+
+for (const index of [0, 1]) {
+  it(`launches the correct same-named system in project ${index}`, async () => {
+    const started = installCatalog(["Alpha", "Alpha"]);
+    await showCatalog();
+    const options = await catalogOptions();
+    expect(options.map(option => option.textContent)).toEqual(["Review · Alpha · system-0", "Review · Alpha · system-1"]);
+    await act(async () => options[index].click());
+    await act(async () => submit().click());
+    expect(started).toEqual([{ blueprintId: `system-${index}`, number: 1 }]);
+  });
+}

@@ -69,6 +69,7 @@ export interface LaunchPreview {
 export interface LaunchRequest {
   version: VersionKey;
   configuration: LaunchConfiguration;
+  expectedAutomaticWorkingFolder: string | null;
   startMessage: string | null;
   launchValues?: LaunchValues;
   name: string | null;

@@ -323,7 +323,7 @@ export const runContextCompactionOrchestration = async (params: {
   syntheticBoundary?: boolean;
 }): Promise<ContextCompactionOrchestrationResult> => {
   const budgetPolicy = params.budgetPolicy ?? undefined;
-  const preflightFootprint = estimateConversationFootprint({
+  const footprintParams = {
     systemMessage: params.systemMessage,
     preparedMessages: params.preparedMessages,
     orderedMessages: params.orderedMessages,
@@ -339,7 +339,8 @@ export const runContextCompactionOrchestration = async (params: {
     countProviderInputItems: params.countProviderInputItems,
     mode: params.mode,
     budgetPolicy,
-  });
+  };
+  const preflightFootprint = estimateConversationFootprint(footprintParams);
   const evaluation = evaluateContextCompaction({
     boundary: params.boundary,
     footprint: preflightFootprint,
@@ -382,23 +383,10 @@ export const runContextCompactionOrchestration = async (params: {
       ? evaluation.decision === 'compact' && params.forcePrune === true
       : params.forcePrune;
   const result = await buildCompactedMessagesForRequest({
-    systemMessage: params.systemMessage,
-    preparedMessages: params.preparedMessages,
-    orderedMessages: params.orderedMessages,
-    citations: params.citations,
-    toolDefinitions: params.toolDefinitions,
-    ...params.footprintFields,
-    previousModelContextWindowTokens: params.previousModelContextWindowTokens,
-    providerType: params.providerType,
-    providerId: params.providerId,
-    baseUrl: params.baseUrl,
-    modelId: params.modelId,
+    ...footprintParams,
+    preflightFootprint,
     projectIdentity: params.projectIdentity,
     currentCompactionState: params.currentCompactionState,
-    estimateSerializedPayloadTokens: params.estimateSerializedPayloadTokens,
-    countProviderInputItems: params.countProviderInputItems,
-    mode: params.mode,
-    budgetPolicy,
     forceCompaction: shouldForceBuildCompaction,
     forcePrune: shouldForcePrune,
     onCompactionStarted: params.onCompactionStarted,

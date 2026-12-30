@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, spyOn } from 'bun:test';
+import { afterEach, beforeEach, expect, it, jest, spyOn } from 'bun:test';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import i18n from '../../i18n';
@@ -48,9 +48,8 @@ function run(id: string, over: Partial<OperateRunInput> = {}, planId = 'sample-p
 }
 const question = humanFixture030({ content: { kind: 'question', question: 'Which tone?', expectedResponse: '',
   answerContract: { kind: 'unavailable', gap: 'question-validator' } } });
-/** An approval that expires 30 minutes after the run was observed. */
-const approval = () => humanFixture030({ content: { kind: 'actionApproval', title: 'Apply?', actionJson: '{}' },
-  clock: { kind: 'available', value: { openedAtMs: String(now), observedAtMs: String(now), timeoutMs: String(30 * MINUTE), works: [] } } });
+const approval = (timeoutMs = 30 * MINUTE) => humanFixture030({ content: { kind: 'actionApproval', title: 'Apply?', actionJson: '{}' },
+  clock: { kind: 'available', value: { openedAtMs: String(now), observedAtMs: String(now), timeoutMs: String(timeoutMs), works: [] } } });
 const thread = (instanceId: string, agentLabel: string, over: Partial<OperateRunInput['threads'][number]> = {}) =>
   ({ instanceId, agentId: agentLabel.toLowerCase(), agentLabel, requests: [], ...over });
 
@@ -128,6 +127,17 @@ it('retains measured task positions across the 60-row keyboard navigation thresh
     if (descriptor) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', descriptor);
     else Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight');
   }
+});
+
+it('keeps a hidden error in the completed filter when only the agent matches the search', async () => {
+  const failed = run('failed', { status: 'failed', facts: facts({ finishedAtMs: now - MINUTE }),
+    threads: [thread('writer-1', 'Writer', { reason: 'error' })] });
+  await mount({ runs: [failed], hidden: ['writer'], initial: { query: 'Writer' } });
+
+  await act(async () => { useViewFilterStore.getState().setImplementStatusFilter('completed'); });
+  expect(rowTitles(host)).toEqual(['Writer']);
+  await act(async () => { useViewFilterStore.getState().setImplementStatusFilter('in_progress'); });
+  expect(rowTitles(host)).toEqual([]);
 });
 
 it('lists each conversation once without nesting or truncating requests', async () => {
@@ -466,13 +476,98 @@ it('offers quick snooze choices, flags the ones past an approval deadline and ke
   toast.mockRestore();
 });
 
-it('validates the custom snooze date and warns without blocking when an approval would expire', async () => {
+it.each(['on time', 'delayed'])('warns without blocking an hour snooze when the timer is %s', async timing => {
+  jest.useFakeTimers();
+  // Keep the user's clock independent of when Bun dispatches the timer callback.
+  let wallTime = now;
+  const clock = spyOn(Date, 'now').mockImplementation(() => wallTime);
+  const warning = spyOn(notify, 'warning').mockReturnValue('warning');
+  try {
+    const returns: number[] = [];
+    installTauriRuntimeMock(async (command, input) => {
+      if (command !== 'execution_update_operate_inbox') throw new Error(`Unexpected command ${command}`);
+      returns.push((input as { action: { untilMs: number } }).action.untilMs);
+    });
+    await mount({ runs: [run('run-d', { threads: [thread('ap-1', 'Approver', { requests: [approval(61 * MINUTE)] })] })] });
+    await click(host.querySelector(`button[aria-label="${text('snooze')}"]`));
+    const hour = menuItem(text('snoozeMenu.hour'));
+    wallTime = now + MINUTE - 1;
+    await act(async () => { jest.advanceTimersByTime(MINUTE - 1); });
+    expect(hour.querySelectorAll('svg')).toHaveLength(1);
+    if (timing === 'on time') {
+      wallTime = now + MINUTE;
+      await act(async () => { jest.advanceTimersByTime(1); });
+      expect(hour.querySelectorAll('svg')).toHaveLength(2);
+      expect(hour.getAttribute('title')).toContain(':');
+    }
+    wallTime = now + 2 * MINUTE;
+    await click(hour);
+    expect(returns).toEqual([now + 62 * MINUTE]);
+    expect(warning).toHaveBeenCalledTimes(timing === 'delayed' ? 1 : 0);
+  } finally {
+    warning.mockRestore();
+    clock.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
+it('removes an expired quick choice without sending it when a suspended menu resumes', async () => {
+  const calls: unknown[] = [];
+  installTauriRuntimeMock(async (_command, input) => { calls.push(input); });
+  const clock = spyOn(Date, 'now').mockReturnValue(now);
+  const warning = spyOn(notify, 'warning').mockReturnValue('warning');
+  try {
+    await mount({ runs: [run('run-d', { threads: [thread('ap-1', 'Approver', { requests: [approval(36 * MINUTE)] })] })] });
+    await click(host.querySelector(`button[aria-label="${text('snooze')}"]`));
+    const choice = document.querySelector<HTMLElement>('[role="menu"] [role="menuitem"]')!;
+    expect(choice.textContent).toContain(text('snoozeMenu.beforeDeadline', { time: 'XYZ' }).split('XYZ')[1].trim());
+    clock.mockReturnValue(now + 7 * MINUTE);
+    await click(choice);
+    expect(calls).toEqual([]);
+    expect(warning).toHaveBeenCalledWith(text('snoozeDialog.past'));
+    expect(choice.isConnected).toBe(false);
+    expect(menuItem(text('snoozeMenu.hour'))).toBeDefined();
+  } finally {
+    warning.mockRestore();
+    clock.mockRestore();
+  }
+});
+
+it('prefills the local fields and saves the exact original instant when a reminder is unchanged', async () => {
   const calls: { action: { untilMs: number } }[] = [];
   installTauriRuntimeMock(async (command, input) => {
     if (command !== 'execution_update_operate_inbox') throw new Error(`Unexpected command ${command}`);
     calls.push(input as never);
   });
-  await mount({ runs: [run('run-d', { threads: [thread('ap-1', 'Approver', { requests: [approval()] })] })] });
+  const until = new Date(now + 2 * HOUR);
+  until.setUTCSeconds(42, 123);
+  await mount({ runs: [run('run-b', { facts: facts({ threads: [{ instanceId: 'ap-1', activity: 1, activityAtMs: now - MINUTE,
+    snoozedAtActivity: 1, snoozeUntilMs: until.getTime(), snoozedForRequest: true }] }),
+    threads: [thread('ap-1', 'Approver', { requests: [approval()] })] })] });
+  await showSnoozed();
+  await rightClick(host.querySelector<HTMLElement>('[data-operate-row]')!);
+  await click(menuItem(text('menu.editSnooze')));
+  await click(menuItem(text('snoozeMenu.custom')));
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  const pad = (value: number) => String(value).padStart(2, '0');
+  expect(dialog.querySelector<HTMLInputElement>('input[type="date"]')!.value)
+    .toBe(`${until.getFullYear()}-${pad(until.getMonth() + 1)}-${pad(until.getDate())}`);
+  expect(dialog.querySelector<HTMLInputElement>('input[type="time"]')!.value)
+    .toBe(`${pad(until.getHours())}:${pad(until.getMinutes())}`);
+  await click(buttonByText(dialog, text('snooze')));
+  expect(calls.map(call => call.action.untilMs)).toEqual([until.getTime()]);
+});
+
+it.each([false, true])('defaults to tomorrow and validates a new reminder (previous reminder elapsed: %s)', async (elapsed) => {
+  const calls: { action: { untilMs: number } }[] = [];
+  installTauriRuntimeMock(async (command, input) => {
+    if (command !== 'execution_update_operate_inbox') throw new Error(`Unexpected command ${command}`);
+    calls.push(input as never);
+  });
+  const previous = elapsed ? [{ instanceId: 'ap-1', activity: 1, activityAtMs: now - HOUR,
+    snoozedAtActivity: 1, snoozeUntilMs: now - MINUTE, snoozedForRequest: true }] : [];
+  await mount({ runs: [run('run-d', { facts: facts({ threads: previous }),
+    threads: [thread('ap-1', 'Approver', { requests: [approval()] })] })] });
   await click(host.querySelector(`button[aria-label="${text('snooze')}"]`));
   await click(menuItem(text('snoozeMenu.custom')));
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;

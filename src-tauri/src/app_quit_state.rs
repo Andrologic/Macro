@@ -13,13 +13,15 @@ impl AppQuitState {
         self.quitting.load(Ordering::SeqCst)
     }
 
-    pub fn mark_quitting(&self, phase: &'static str) {
+    /// Only the first accepted exit event owns the native cleanup.
+    pub fn begin_quit(&self, phase: &'static str) -> bool {
         if self.quitting.swap(true, Ordering::SeqCst) {
             tracing::debug!(phase, "App quit state already marked as quitting");
-            return;
+            return false;
         }
 
         tracing::info!(phase, "App quit state marked as quitting");
+        true
     }
 }
 
@@ -35,11 +37,11 @@ mod tests {
     }
 
     #[test]
-    fn remains_quitting_after_the_first_transition() {
+    fn exit_does_not_repeat_cleanup_after_exit_requested() {
         let state = AppQuitState::default();
 
-        state.mark_quitting("close-requested");
-        state.mark_quitting("exit-requested");
+        assert!(state.begin_quit("exit-requested"));
+        assert!(!state.clone().begin_quit("exit"));
 
         assert!(state.is_quitting());
     }

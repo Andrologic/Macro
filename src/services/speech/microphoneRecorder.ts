@@ -138,6 +138,12 @@ export class MicrophoneRecorder {
       throw error;
     }
     const recorder = this.recorder;
+    let autoStopNotified = false;
+    const notifyAutoStop = () => {
+      if (autoStopNotified || this.stopRequested) return;
+      autoStopNotified = true;
+      onAutoStop?.();
+    };
     recorder.addEventListener('dataavailable', (event) => {
       if (this.recorder === recorder && event.data.size > 0) this.chunks.push(event.data);
     });
@@ -151,6 +157,7 @@ export class MicrophoneRecorder {
     });
     recorder.addEventListener('stop', () => {
       if (this.cancelled || this.recorder !== recorder) return;
+      this.releaseMicrophone();
       const mimeType = recorder.mimeType || format.mimeType || 'audio/webm';
       const blob = new Blob(this.chunks, { type: mimeType });
       void convertRecordingToWav(blob)
@@ -173,7 +180,9 @@ export class MicrophoneRecorder {
             error instanceof Error ? error : new Error('The microphone recording could not be decoded.'),
           );
         });
-    });
+      // Let the consumer claim the pending audio before decoding finishes and cleanup runs.
+      notifyAutoStop();
+    }, { once: true });
     this.stopPromise = new Promise<RecordedAudio>((resolve, reject) => {
       this.resolveStop = resolve;
       this.rejectStop = reject;
@@ -188,7 +197,7 @@ export class MicrophoneRecorder {
     }
     this.maxDurationTimer = setTimeout(() => {
       if (this.recorder?.state === 'recording') {
-        if (onAutoStop) onAutoStop();
+        if (onAutoStop) notifyAutoStop();
         else this.recorder.stop();
       }
     }, Math.max(10, maxDurationSeconds) * 1000);
@@ -243,7 +252,7 @@ export class MicrophoneRecorder {
     }
   }
 
-  private cleanup(): void {
+  private releaseMicrophone(): void {
     if (this.maxDurationTimer) clearTimeout(this.maxDurationTimer);
     this.maxDurationTimer = null;
     this.stream?.getTracks().forEach((track) => track.stop());
@@ -252,6 +261,10 @@ export class MicrophoneRecorder {
     this.audioContext = null;
     this.analyser = null;
     this.analyserData = null;
+  }
+
+  private cleanup(): void {
+    this.releaseMicrophone();
     this.recorder = null;
     this.chunks = [];
     this.stopPromise = null;

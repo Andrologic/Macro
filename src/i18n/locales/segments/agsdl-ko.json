@@ -328,6 +328,7 @@
     "checksTitle": "Macro가 직접 실행하는 검사",
     "addressesTitle": "블루프린트가 접근할 수 있는 외부 주소",
     "systemsFailed": "블루프린트 목록을 불러오지 못했습니다.",
+    "partialCatalog": "일부 블루프린트 또는 버전을 불러오지 못했습니다.",
     "noSystems": "실행할 수 있는 블루프린트가 없습니다. 먼저 Architect에서 버전을 저장하세요.",
     "noVersionShort": "버전 없음",
     "chooseSystem": "블루프린트 선택",
@@ -1705,6 +1706,7 @@
       "date": "날짜",
       "time": "시간",
       "past": "미래의 시점을 선택하세요.",
+      "invalidTime": "현재 시간대에서는 해당 날짜에 이 시각이 존재하지 않습니다. 다른 시각을 선택하세요.",
       "deadlineWarning": "이 요청의 응답 기한은 {{time}}이며 미룬 기간이 끝나기 전입니다. 그때까지 응답이 없으면 만료됩니다."
     },
     "deleteDialog": {
@@ -2146,12 +2148,10 @@
       "downloadFailed": "다운로드에 실패했습니다"
     },
     "saveVersion": {
-      "title": "버전 {{number}} 저장",
-      "action": "버전 {{number}} 저장",
       "notePlaceholder": "이 버전에서 바뀐 점…",
       "checking": "블루프린트를 확인하는 중…",
       "oldFormat": "이 블루프린트는 이전 형식입니다",
-      "convertNotice": "Macro가 버전 {{number}}을(를) 만들기 위해 시스템을 업데이트합니다. 초안도 함께 변환되며 이미 저장된 버전은 바뀌지 않습니다.",
+      "convertNotice": "Macro가 새 버전을 만들기 위해 시스템을 업데이트합니다. 초안도 함께 변환되며 이미 저장된 버전은 바뀌지 않습니다.",
       "convertDetails": "AgSDL 0.3.0 → 0.4.0.",
       "cannotConvert": "이 버전을 저장할 수 없습니다",
       "cannotSave": "블루프린트에 오류가 있습니다",

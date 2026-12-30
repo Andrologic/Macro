@@ -175,6 +175,35 @@ it('reads a competing decision after REQUEST_CLOSED and keeps the unsubmitted dr
   expect(host.querySelector('[data-human-answer]')?.textContent).toContain('Une réponse négative reste un choix normal.');
   expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
 });
+it('shows the exact answer contract beside the chat input and preserves the raw reply', async () => {
+  const schemaJson = '{ "type": "object", "required": ["n"] }';
+  const question = humanFixture030({ content: { kind: 'question', question: 'Quel numéro ?', expectedResponse: '',
+    answerContract: { kind: 'available', value: { protocol: 'mcp/elicitation', schemaJson } } } });
+  transport.setCurrent(question);
+  props.requests = ready(question);
+  await renderConversation();
+  const format = composer.querySelector('details')!;
+  expect(format.querySelector('summary')?.textContent).toBe(i18n.t('agsdl.human030.answerFormat', { ns: 'agsdl' }));
+  expect(format.textContent).toContain('mcp/elicitation');
+  expect(format.querySelector('pre')?.textContent).toBe(schemaJson);
+  const exact = ' { "n": 900719925474099312345 }\n';
+  await text(exact);
+  await submit();
+  expect(transport.submissions[0].answer).toEqual({ kind: 'question', answerJson: exact });
+});
+
+it('keeps an unconstrained chat answer editable without inventing fields', async () => {
+  const question = humanFixture030({ content: { kind: 'question', question: 'Un commentaire ?', expectedResponse: '',
+    answerContract: { kind: 'available', value: { protocol: 'mcp/elicitation', schemaJson: '{}' } } } });
+  transport.setCurrent(question);
+  props.requests = ready(question);
+  await renderConversation();
+  expect(composer.querySelector('details pre')?.textContent).toBe('{}');
+  await text('Réponse libre');
+  await submit();
+  expect(transport.submissions[0].answer).toEqual({ kind: 'question', answerJson: 'Réponse libre' });
+});
+
 it('never silently converts an MCP answer or infers a validator from expectedResponse', async () => {
   const question = humanFixture030({ content: { kind: 'question', question: 'Quel numéro ?', expectedResponse: 'Objet avec un entier exact.',
     answerContract: { kind: 'available', value: { protocol: 'mcp/elicitation', schemaJson: '{ "type": "object" }' } } } });
