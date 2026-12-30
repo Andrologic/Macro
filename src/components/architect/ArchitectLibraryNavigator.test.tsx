@@ -199,6 +199,37 @@ const newNamed = async (action: string, name: string) => {
   await submit();
 };
 
+it("keeps an unread project searchable through failure and retry until the catalogue is complete", async () => {
+  const port = libraryPort();
+  const project = port.createProject("Workspace");
+  port.createDraft(project.id, "Catalogue", createExampleDocument("feature"));
+  const invoke = port.invoke;
+  const retry = Promise.withResolvers<void>();
+  let failed = false;
+  port.invoke = async (command, args) => {
+    if (command === "architect_list_blueprints") {
+      if (!failed) {
+        failed = true;
+        throw new Error("Read failed");
+      }
+      await retry.promise;
+    }
+    return invoke(command, args);
+  };
+  await mount(port);
+  await click('nav button[aria-label="Search projects and blueprints…"]');
+  await fill("nav header input", "Catalogue");
+  const nav = host.querySelector("nav")!;
+  expect(nav.textContent).not.toContain("No blueprint matches this search.");
+  await click('nav section[aria-label="Workspace"] [role="alert"] button');
+  expect(nav.textContent).not.toContain("No blueprint matches this search.");
+  await act(async () => retry.resolve());
+  expect(nav.querySelector('[role="alert"]')).toBeNull();
+  expect(nav.querySelector('button[title="Catalogue"]')).not.toBeNull();
+  await fill("nav header input", "Absent");
+  expect(nav.textContent).toContain("No blueprint matches this search.");
+});
+
 it("creates a project without Git, saves revisioned drafts and adapts the exact older version to another project", async () => {
   const port = libraryPort();
   const destination = port.createProject("Destination");

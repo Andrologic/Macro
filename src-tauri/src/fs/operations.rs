@@ -2383,9 +2383,6 @@ fn search_workspace_files_blocking(
             candidates: &mut candidates,
         };
         search.walk(&base, Path::new(""))?;
-
-        sort_workspace_file_candidates(&mut candidates);
-        candidates.truncate(MAX_FILE_SEARCH_CANDIDATES);
     }
 
     sort_workspace_file_candidates(&mut candidates);
@@ -2427,8 +2424,8 @@ impl ConfinedSearch<'_> {
             }
 
             let relative_path = to_slash_path(&relative_path_buf);
-            let name = name.to_string_lossy().to_string();
-            let score = workspace_file_match_score(self.query, &relative_path, &name);
+            let score =
+                workspace_file_match_score(self.query, &relative_path, &name.to_string_lossy());
             if score <= 0 {
                 continue;
             }
@@ -3162,6 +3159,40 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn local_files_search_reads_native_non_utf8_names() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let workspace = setup_empty_workspace();
+        let native = OsStr::from_bytes(b"needle-\xff.txt");
+        let write = fs::write(workspace.path().join(native), "raw");
+        // Some macOS volumes require valid UTF-8 filenames.
+        #[cfg(target_os = "macos")]
+        if matches!(
+            write.as_ref().err().and_then(std::io::Error::raw_os_error),
+            Some(libc::EILSEQ | libc::EINVAL)
+        ) {
+            return;
+        }
+        write.unwrap();
+        fs::write(workspace.path().join("needle-valid.txt"), "valid").unwrap();
+        let roots = vec![WorkspaceFileSearchRootDto {
+            project_id: None,
+            project_name: None,
+            workspace_path: workspace.path().to_string_lossy().into(),
+            mount_name: None,
+            is_focused: true,
+        }];
+        let results =
+            search_workspace_files_blocking(roots, "needle".into(), None, None, None).unwrap();
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0].relative_path, "needle-valid.txt");
+        assert_eq!(results[0].size_bytes, Some(5));
+        assert_eq!(results[1].relative_path, "needle-\u{fffd}.txt");
+        assert_eq!(results[1].size_bytes, Some(3));
+    }
+
     #[test]
     fn local_files_search_ranks_late_candidates_within_one_root() {
         let workspace = setup_empty_workspace();
@@ -3639,6 +3670,9 @@ mod tests {
         fs::write(second_workspace.path().join("needle"), "exact")
             .expect("write exact second-root match");
 
+        fs::write(second_workspace.path().join("needle-000.txt"), "tie")
+            .expect("write tied second-root match");
+
         let roots = vec![
             WorkspaceFileSearchRootDto {
                 project_id: Some("first".to_string()),
@@ -3651,7 +3685,7 @@ mod tests {
                 project_id: Some("second".to_string()),
                 project_name: Some("Second".to_string()),
                 workspace_path: second_workspace.path().to_string_lossy().to_string(),
-                mount_name: Some("second".to_string()),
+                mount_name: Some("FIRST".to_string()),
                 is_focused: false,
             },
         ];
@@ -3659,15 +3693,18 @@ mod tests {
         let results = search_workspace_files_blocking(
             roots,
             "needle".to_string(),
-            Some(1),
+            Some(3),
             Some(false),
             Some(true),
         )
         .expect("multi-root search results");
 
-        assert_eq!(results.len(), 1);
-        assert_eq!(results[0].path, "second/needle");
+        assert_eq!(results.len(), 3);
+        assert_eq!(results[0].path, "FIRST/needle");
         assert_eq!(results[0].project_id.as_deref(), Some("second"));
+        // Equal scores and case-folded paths retain root traversal order.
+        assert_eq!(results[1].path, "first/needle-000.txt");
+        assert_eq!(results[2].path, "FIRST/needle-000.txt");
     }
 
     fn init_git_repo(path: &Path) -> Repository {

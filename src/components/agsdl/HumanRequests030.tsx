@@ -165,6 +165,12 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
       <dd><McpApprovalArguments key={`${request.revision}:${state.kind}`} mcp={mcp} pending={state.kind === 'open'} /></dd>
     </dl>}
   </>;
+  const answerFormat = content.kind === 'question' && content.answerContract.kind === 'available' && (
+    <details className="min-w-0"><summary>{t('agsdl.human030.answerFormat')}</summary>
+      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{content.answerContract.value.protocol}</p>
+      <pre className="whitespace-pre-wrap [overflow-wrap:anywhere]">{content.answerContract.value.schemaJson}</pre>
+    </details>
+  );
   if (conversation) {
     const active = request.state.kind === 'open' && request.id === conversation.requestId;
     const isQuestion = view.kind === 'question';
@@ -231,6 +237,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
       {active && isQuestion && conversation.composer && createPortal(
         <ChatTextComposer value={draft.text} onChange={text => saveDraft({ ...draft, text })} onSend={submit}
           disabled={!editable} sendDisabled={!open} busy={busy} placeholder={t(view.description ? 'agsdl.human030.answer' : 'agsdl.inbox.action.answer')}>
+          {answerFormat && <div className="max-h-40 overflow-auto">{answerFormat}</div>}
           {feedback}
         </ChatTextComposer>, conversation.composer)}
       {active && !isQuestion && !qualified && feedback}
@@ -285,10 +292,7 @@ function HumanRequestCard030({ request, client, captureKey, fresh, inspectOnly, 
     {content.kind === 'unclassified' && <p role="alert">{t('agsdl.human030.purposeUnavailable')}</p>}
     {content.kind === 'question' && (content.answerContract.kind === 'available' ? <>
       <p>{t('agsdl.human030.questionHint')}</p>
-      <details className="min-w-0"><summary>{t('agsdl.human030.answerFormat')}</summary>
-        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{content.answerContract.value.protocol}</p>
-        <pre className="whitespace-pre-wrap [overflow-wrap:anywhere]">{content.answerContract.value.schemaJson}</pre>
-      </details>
+      {answerFormat}
     </> : <p role="alert">{t('agsdl.human030.questionUnavailable')}</p>)}
     <div className="space-y-1 text-muted-foreground" data-human-clock>
       <p>{t('agsdl.human030.clockHint')}</p>

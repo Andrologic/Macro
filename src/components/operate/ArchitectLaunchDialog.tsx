@@ -31,19 +31,45 @@ import { availableModelsForAgent, comboboxClass, failureCode, failureText, isFol
 interface SystemChoice {
   id: string;
   name: string;
+  projectName: string;
   /** Launchable versions, newest first. */
   versions: BlueprintVersionSummary[];
 }
 
-export async function loadLaunchSystems(): Promise<SystemChoice[]> {
+export async function loadLaunchSystems() {
   const projects = await architectLibrary.listProjects();
-  const groups = await Promise.all(projects.map(project => architectLibrary.listBlueprints(project.id)));
-  return Promise.all(groups.flatMap(group => group.map(async blueprint => ({
-    id: blueprint.id,
-    name: blueprint.name,
-    versions: (await architectLibrary.listVersions(blueprint.id))
-      .filter(version => version.storageState === "archive").sort((a, b) => b.number - a.number),
-  }))));
+  const groups = await Promise.allSettled(projects.map(project => architectLibrary.listBlueprints(project.id)));
+  const blueprints = groups.flatMap((group, index) => group.status === "rejected" ? []
+    : group.value.map(blueprint => ({ id: blueprint.id, name: blueprint.name, projectName: projects[index].name })));
+  const results = await Promise.allSettled(blueprints.map(blueprint => architectLibrary.listVersions(blueprint.id)));
+  const systems: SystemChoice[] = results.flatMap((result, index) => result.status === "rejected" ? [] : [{
+    ...blueprints[index],
+    versions: result.value.filter(version => version.storageState === "archive").sort((a, b) => b.number - a.number),
+  }]);
+  const partial = groups.some(group => group.status === "rejected") || systems.length !== blueprints.length;
+  // A successfully read empty project is still a known part of the catalog.
+  const failed = partial && !systems.length && !groups.some(group => group.status === "fulfilled" && !group.value.length);
+  return { systems, partial, failed, choices: launchChoices(systems) };
+}
+
+function duplicateLabels(labels: string[]) {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const label of labels) {
+    if (seen.has(label)) duplicates.add(label);
+    seen.add(label);
+  }
+  return duplicates;
+}
+
+function launchChoices(systems: SystemChoice[]) {
+  const available = systems.filter(system => system.versions.length > 0);
+  const names = duplicateLabels(available.map(system => system.name));
+  const labels = available.map(({ name, projectName }) => names.has(name) ? `${name} · ${projectName}` : name);
+  const duplicates = duplicateLabels(labels);
+  return available.map(({ id }, index) => ({
+    id, name: duplicates.has(labels[index]) ? `${labels[index]} · ${id}` : labels[index],
+  }));
 }
 
 /** The secrets a version's tools ask for, with their stored state. The values never come back. */
@@ -87,7 +113,8 @@ interface Problem { message: string; technical: string; recheck: boolean }
 export default function ArchitectLaunchDialog({ initialVersion }: { initialVersion?: VersionKey }) {
   const { t, i18n } = useAgsdlTranslation();
   const close = useArchitectLaunchStore(state => state.close);
-  const [systems, setSystems] = useState<SystemChoice[]>();
+  const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof loadLaunchSystems>>>();
+  const systems = catalog?.systems;
   const [systemsFailed, setSystemsFailed] = useState(false);
   const [systemsRevision, setSystemsRevision] = useState(0);
   const [blueprintId, setBlueprintId] = useState(initialVersion?.blueprintId ?? "");
@@ -97,7 +124,7 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
   const [confirmedFolderToken, setConfirmedFolderToken] = useState<string | null>(null);
   const [modelOverrides, setModelOverrides] = useState<LaunchModelOverrides>({});
   const [configuration, setConfiguration] = useState<LaunchConfiguration>();
-  const [message, setMessage] = useState("");
+  const [messageDrafts, setMessageDrafts] = useState(() => new Map<string, string>());
   const [fieldInputs, setFieldInputs] = useState(() => new Map<string, string>());
   const [openedFrom] = useState(() => useAppStore.getState().mode);
   const [name, setName] = useState<string>();
@@ -109,11 +136,14 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
   const [problem, setProblem] = useState<Problem>();
   const [notice, setNotice] = useState("");
   const selected = systems?.find(system => system.id === blueprintId);
-  const usable = selected?.versions.filter(option =>
-    !(unavailableVersion?.blueprintId === blueprintId && unavailableVersion.number === option.number)) ?? [];
+  const isUsable = (option: VersionKey) =>
+    unavailableVersion?.blueprintId !== option.blueprintId || unavailableVersion.number !== option.number;
+  const usable = selected?.versions.filter(isUsable) ?? [];
   const version = number === undefined ? usable[0] : usable.find(option => option.number === number);
-  const versionMissing = !!systems && number !== undefined && !version;
+  const versionMissing = !!systems && (!catalog?.partial || !!selected) && number !== undefined && !version;
   const versionNumber = version?.number;
+  const messageKey = `${blueprintId}:${versionNumber}`;
+  const message = messageDrafts.get(messageKey) ?? "";
 
   const reset = useCallback(() => {
     setFieldInputs(new Map());
@@ -140,13 +170,23 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
     void loadLaunchSystems().then(value => {
       if (!active) return;
       // Nothing is preselected unless the window was opened for a version: starting the wrong system is worse than one more click.
-      setSystems(value);
-    }, () => { if (active) setSystemsFailed(true); });
+      setCatalog(value.failed ? undefined : value);
+      setSystemsFailed(value.failed);
+    }, () => {
+      if (!active) return;
+      setCatalog(undefined);
+      setSystemsFailed(true);
+    });
     return () => { active = false; };
   }, [initialVersion, systemsRevision]);
 
   useEffect(() => {
-    if (versionNumber === undefined) return;
+    if (versionNumber === undefined) {
+      // A catalog retry can invalidate the selection while permissions are open.
+      setConsent(false);
+      setPreview(undefined);
+      return;
+    }
     let active = true;
     void architectLaunch.prepare({ blueprintId, number: versionNumber }, configuration, modelOverrides, true).then(value => {
       if (!active) return;
@@ -178,8 +218,10 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
   const messageMissing = !fields && !!current?.startMessageRequired && !message.trim();
   const settled = !!current && !checking && !pending;
   const ready = settled && !busy && !messageMissing && launchValues !== null;
-  const choosing = !!systems && !blueprintId;
-  const reason = busy ? undefined : choosing ? t("agsdl.launch.chooseSystemReason") : !current && problem ? t("agsdl.launch.recheckReason") : !current || checking ? t("agsdl.launch.checkingReason")
+  const choosing = !!catalog?.choices.length && !blueprintId;
+  const reason = busy ? undefined : choosing ? t("agsdl.launch.chooseSystemReason")
+    : versionNumber === undefined ? undefined
+    : !current && problem ? t("agsdl.launch.recheckReason") : !current || checking ? t("agsdl.launch.checkingReason")
     : pending ? t("agsdl.launch.remaining", { count: pending }) : launchValues === null ? t("agsdl.launch.fields.invalidValues") : messageMissing ? t("agsdl.launch.messageRequired") : undefined;
   const replaced = Object.keys(modelOverrides).filter(agent => !current?.blockers.some(blocker => blocker.code === "modelUnavailable" && blocker.subject === agent));
 
@@ -260,6 +302,7 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
       const launch = {
         version: current.version,
         configuration: current.configuration,
+        expectedAutomaticWorkingFolder: current.configuration.workingFolder === null ? current.automaticWorkingFolder ?? null : null,
         startMessage: !fields && current.startMessageRequired ? message : null,
         ...(launchValues ? { launchValues } : {}),
         name: runName.trim() || suggestedName || null,
@@ -324,11 +367,10 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
   const title = consent ? t("agsdl.launch.permissions")
     : initialVersion && selected ? t("agsdl.launch.titleNamed", { name: selected.name }) : t("agsdl.launch.title");
   const subtitle = consent ? [selected?.name, versionLabel, t("agsdl.inbox.local")].filter(Boolean).join(" · ") : undefined;
-  const nothingToLaunch = !!systems && !systems.some(system => system.versions.length > 0) && !initialVersion;
-  const showSystemPicker = !!systems && !nothingToLaunch && (!initialVersion || !selected);
-  const noVersion = !!systems && !!selected && !selected.versions.length;
-  /** Only systems with a saved version can be started: the others would be dead ends in the list. */
-  const launchable = (systems ?? []).filter(system => system.versions.length > 0).map(({ id, name }) => ({ id, name }));
+  const launchable = catalog?.choices ?? [];
+  const nothingToLaunch = !!catalog && !catalog.partial && !launchable.length && !initialVersion;
+  const showSystemPicker = launchable.length > 0 && (!initialVersion || !selected);
+  const noVersion = !!selected && !selected.versions.length;
   const primary = t(busy ? "agsdl.launch.starting"
     : !consent && current?.consentToken ? "agsdl.launch.continue"
     : consent ? "agsdl.launch.approve"
@@ -357,8 +399,9 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
         </button>
       </div>
     </div>}>
-    {systemsFailed && <p role="alert" className="!m-0 text-destructive">{t("agsdl.launch.systemsFailed")}{" "}
-      <button type="button" className="agsdl-link" onClick={() => setSystemsRevision(value => value + 1)}>{t("agsdl.retry")}</button></p>}
+    {(systemsFailed || catalog?.partial) && !consent && <p role="alert" className="!m-0 text-destructive">
+      {t(systemsFailed ? "agsdl.launch.systemsFailed" : "agsdl.launch.partialCatalog")}{" "}
+      <button type="button" disabled={busy} className="agsdl-link" onClick={() => setSystemsRevision(value => value + 1)}>{t("agsdl.retry")}</button></p>}
     {!systems && !systemsFailed && <div role="status" className="space-y-2">
       <p className="!m-0 flex items-center gap-2"><SpinnerIcon size={13} />{t("agsdl.launch.checking")}</p>
       <Skeleton className="h-8" /><Skeleton className="h-16" />
@@ -376,9 +419,10 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
           onSelect={id => {
             if (busy || (id ?? "") === blueprintId) return;
             setBlueprintId(id ?? "");
-            setNumber(undefined);
+            // A catalog retry can reveal a newer version while this form is being edited.
+            const versions = systems?.find(system => system.id === id)?.versions;
+            setNumber((versions?.find(isUsable) ?? versions?.[0])?.number);
             setName(undefined);
-            setMessage("");
             reset();
           }} />
       </div>}
@@ -402,7 +446,11 @@ export default function ArchitectLaunchDialog({ initialVersion }: { initialVersi
         {current.startMessageHint && <p className="!m-0 whitespace-pre-wrap break-words text-[11px] text-muted-foreground">
           {t("agsdl.launch.authorHint", { hint: current.startMessageHint })}</p>}
         <Textarea id="launch-start-message" rows={3} className="text-xs" value={message} disabled={busy}
-          placeholder={current.runInputSchema ? undefined : current.startMessageHint ? undefined : t("agsdl.launch.messagePlaceholder")} onChange={event => setMessage(event.target.value)}
+          placeholder={current.runInputSchema ? undefined : current.startMessageHint ? undefined : t("agsdl.launch.messagePlaceholder")}
+          onChange={event => {
+            const value = event.currentTarget.value;
+            setMessageDrafts(previous => new Map(previous).set(messageKey, value));
+          }}
           onKeyDown={event => { if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); proceed(); } }} />
       </div>}
       {version && selected && <LaunchSummary compact versions={usable} versionNumber={version.number} note={current?.note ?? version.note ?? null}

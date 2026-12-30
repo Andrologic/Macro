@@ -3,6 +3,20 @@ import { architectLibrary } from "../ipc/architectLibrary";
 
 export const SYSTEM_ARTIFACT_SOURCE = "macro-system-artifact:";
 
+const messageIdsByCitations = new WeakMap<readonly Citation[], ReadonlySet<string>>();
+
+export function selectSystemArtifactMessageIds(citations: readonly Citation[]): ReadonlySet<string> {
+  const cached = messageIdsByCitations.get(citations);
+  if (cached) return cached;
+
+  const ids = new Set<string>();
+  for (const citation of citations) {
+    if (citation.source.startsWith(SYSTEM_ARTIFACT_SOURCE)) ids.add(citation.messageId);
+  }
+  messageIdsByCitations.set(citations, ids);
+  return ids;
+}
+
 export type SystemArtifact =
   | { kind: "version" | "archive" | "project"; blueprintId: string; name: string; number: number; note?: string };
 

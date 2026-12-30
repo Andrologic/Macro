@@ -267,6 +267,11 @@ export class ConsumerReader {
     const row = p[kind]; if (row.pages >= READER_PAGE_LIMIT || row.ids.size >= READER_ID_LIMIT || !row.page!.response.result.page.next_cursor) return;
     void this.load(p, kind, true);
   }
+  retryRead(key: string, kind: 'catalog' | 'detail'): void {
+    const p = this.panels.get(key);
+    if (!p || !p[kind].error || p[kind].page) return;
+    void this.load(p, kind);
+  }
   restart(key: string, kind: 'catalog' | 'detail', anchored = false): void {
     const p = this.panels.get(key); if (!p || !this.canAct(p)) return;
     const row = p[kind];

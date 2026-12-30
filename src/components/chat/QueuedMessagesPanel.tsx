@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useChatStore } from '../../stores/useChatStore';
 import type { QueuedSubmissionPreview } from '../../stores/chat/chatQueuedSubmissionRuntime';
@@ -13,7 +13,10 @@ export function QueuedMessagesView({ entries, onRemove }: {
   const { t } = useTranslation();
   const removing = useRef(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ id: string; message: string } | null>(null);
+  useEffect(() => {
+    if (error && !entries.some(entry => entry.id === error.id)) setError(null);
+  }, [entries, error]);
   if (!entries.length) return null;
 
   const remove = async (id: string) => {
@@ -22,7 +25,7 @@ export function QueuedMessagesView({ entries, onRemove }: {
     setBusyId(id);
     setError(null);
     try { await onRemove(id); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
+    catch (failure) { setError({ id, message: failure instanceof Error ? failure.message : String(failure) }); }
     finally { removing.current = false; setBusyId(null); }
   };
 
@@ -43,6 +46,7 @@ export function QueuedMessagesView({ entries, onRemove }: {
                 : entry.state === 'paused'
                   ? t('chat.queuePaused', 'Paused. Resume from the recovery notice.')
                   : t('chat.queueWaiting', 'Waiting for the current response to finish')}</p>
+              {error?.id === entry.id && <p role="alert" className="mt-2 whitespace-pre-wrap break-words text-destructive">{error.message}</p>}
             </div>
             <Button size="sm" variant="ghost" className="shrink-0 px-2 py-1 text-xs" disabled={entry.state === 'sending' || busyId !== null} isLoading={busyId === entry.id} onClick={() => void remove(entry.id)}>
               {t('chat.queueRemoveMessage', 'Remove from queue')}
@@ -50,7 +54,6 @@ export function QueuedMessagesView({ entries, onRemove }: {
           </li>
         ))}
       </ol>
-      {error && <p role="alert" className="mt-2 whitespace-pre-wrap break-words text-destructive">{error}</p>}
     </section>
   );
 }

@@ -255,21 +255,21 @@ export const prepareConversationAttachments = async (
     throw new ConversationAttachmentError('total_too_large');
   }
 
+  const completeSamples = new Map<File, string>();
   for (const file of files) {
-    const sample = await readBlobAsText(
-      file.slice(0, Math.min(file.size, ATTACHMENT_SAMPLE_BYTES)),
-      file.name,
-      file.size > ATTACHMENT_SAMPLE_BYTES,
-    );
+    const partial = file.size > ATTACHMENT_SAMPLE_BYTES;
+    const sample = await readBlobAsText(partial ? file.slice(0, ATTACHMENT_SAMPLE_BYTES) : file, file.name, partial);
     if (looksBinary(sample)) {
       throw new ConversationAttachmentError('binary_content', file.name);
     }
+    if (!partial) completeSamples.set(file, sample);
   }
 
   const prepared: PreparedConversationAttachment[] = [];
   for (const file of files) {
-    const content = await readBlobAsText(file, file.name);
-    if (looksBinary(content)) {
+    const sample = completeSamples.get(file);
+    const content = sample ?? await readBlobAsText(file, file.name);
+    if (sample === undefined && looksBinary(content)) {
       throw new ConversationAttachmentError('binary_content', file.name);
     }
     const relative = file.webkitRelativePath;

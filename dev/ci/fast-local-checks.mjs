@@ -116,7 +116,8 @@ export function selectRelatedTestFiles({
   exists = () => true,
   readFile = () => '',
 }) {
-  const changed = normalizePaths(changedPaths).filter((path) => exists(path));
+  // Deleted sources and old rename paths can still have sibling tests or importers.
+  const changed = normalizePaths(changedPaths);
   const availableTests = normalizePaths(testFiles).filter((path) => exists(path));
   const availableSet = new Set(availableTests);
   const selected = new Set(changed.filter((path) => TEST_PATTERN.test(path) && availableSet.has(path)));

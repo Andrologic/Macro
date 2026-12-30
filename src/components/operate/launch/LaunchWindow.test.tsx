@@ -273,6 +273,23 @@ it("asks for a working folder, shows the chosen one in the summary and checks it
   expect(primary().disabled).toBe(false);
 });
 
+it("rechecks a changed automatic folder and waits for another launch before sending the new root", async () => {
+  let root = "/home/me/first";
+  install(() => preview({ automaticWorkingFolder: root }));
+  startHandler = () => { throw { code: "WORKING_FOLDER_CHANGED" }; };
+  await show();
+  await click(dialog().querySelector("button[aria-expanded]"));
+  expect(dialog().textContent).toContain(root);
+  root = "/home/me/second";
+  await click(primary());
+  await flush();
+  expect(started().map(request => request.expectedAutomaticWorkingFolder)).toEqual(["/home/me/first"]);
+  expect(dialog().textContent).toContain(root);
+  startHandler = () => receipt;
+  await click(primary());
+  expect(started().map(request => request.expectedAutomaticWorkingFolder)).toEqual(["/home/me/first", root]);
+});
+
 it("keeps the launch closed until the person confirms a folder another run already uses", async () => {
   install(() => preview({ workingFolderMode: "atLaunch", configuration: { workingFolder: "/home/me/project" }, folderReuseToken: "token" }));
   await show();
@@ -835,6 +852,47 @@ it("keeps required inputs and optional settings through renewed consent", async 
   expect(started()[1]).toMatchObject({ name: "Friday review", startMessage: "Review main", consentToken: "updated-review" });
 });
 
+async function chooseBlueprint(label: string) {
+  const input = dialog().querySelector<HTMLInputElement>('input[aria-label="Blueprint"]')!;
+  await act(async () => { input.blur(); input.focus(); });
+  await fillField(input, label);
+  await click(byText("button", label, document.querySelector("[data-macro-dialog-portal]")!)!);
+  await flush();
+}
+
+it("keeps an unavailable archive retryable after switching away and back", async () => {
+  let restored = false;
+  const prepared: Array<typeof archive> = [];
+  installNative(async (command, args) => {
+    if (command === "architect_list_projects") return [{ id: "p", name: "Project" }];
+    if (command === "architect_list_blueprints") return [{ id: "bp", name: "First" }, { id: "other", name: "Second" }];
+    if (command === "architect_list_versions") return [{ ...versions[1], blueprintId: args.blueprintId }];
+    if (command === "architect_launch_prepare") {
+      const version = args.version as typeof archive;
+      prepared.push(version);
+      if (version.blueprintId === archive.blueprintId && !restored) throw { code: "ARCHIVE_UNAVAILABLE" };
+      return preview({ version });
+    }
+    throw new Error(command);
+  });
+  await show(null);
+  await chooseBlueprint("First");
+  expect(dialog().querySelector('[role="alert"]')?.textContent).toContain("Version 2 is no longer available.");
+  await chooseBlueprint("Second");
+  expect(primary().disabled).toBe(false);
+  await chooseBlueprint("First");
+  expect(primary().disabled).toBe(true);
+  expect(dialog().querySelector('[role="alert"]')?.textContent).toContain("Version 2 is no longer available.");
+  expect(prepared).toEqual([archive, { blueprintId: "other", number: 2 }]);
+
+  restored = true;
+  await click(byText("button", "Retry", dialog())!);
+  await flush();
+  expect(prepared.at(-1)).toEqual(archive);
+  expect(dialog().querySelector('[role="alert"]')).toBeNull();
+  expect(primary().disabled).toBe(false);
+});
+
 it("clears messages and structured fields when changing systems", async () => {
   installNative(async (command, args) => {
     calls.push({ command, args });
@@ -852,20 +910,13 @@ it("clears messages and structured fields when changing systems", async () => {
     throw new Error(command);
   });
   await show(null);
-  const choose = async (label: string) => {
-    const input = dialog().querySelector<HTMLInputElement>('input[aria-label="Blueprint"]')!;
-    await act(async () => { input.blur(); input.focus(); });
-    await fillField(input, label);
-    await click(byText("button", label, document.querySelector("[data-macro-dialog-portal]")!)!);
-    await flush();
-  };
-  await choose("First");
+  await chooseBlueprint("First");
   await fillField(dialog().querySelector("textarea")!, "Private message");
-  await choose("Second");
+  await chooseBlueprint("Second");
   await fillField(dialog().querySelector("textarea")!, "Private ticket");
-  await choose("Third");
+  await chooseBlueprint("Third");
   expect(dialog().querySelector("textarea")?.value).toBe("");
-  await choose("Second");
+  await chooseBlueprint("Second");
   expect(dialog().querySelector("textarea")?.value).toBe("");
   expect(primary().disabled).toBe(true);
 });

@@ -1,5 +1,5 @@
 import { type LifecycleContext } from '../services/lifecycleScope';
-import { assertUniqueMCPToolIds } from '../services/mcp/normalization';
+import { assertUniqueMCPToolIds, sameMCPConnection } from '../services/mcp/normalization';
 import { create } from 'zustand';
 import { services } from '../services';
 import type { Tool, MCPServer, MCPTool } from '../types';
@@ -392,8 +392,13 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
     try {
       const normalized = normalizeMCPServer(server);
       const currentServers = get().mcpServers;
-      const exists = currentServers.some((s) => s.id === normalized.id);
-      const nextServers = exists
+      const existing = currentServers.find((s) => s.id === normalized.id);
+      if (existing && !sameMCPConnection(existing, normalized)) {
+        normalized.tools = [];
+        normalized.discoveredAt = null;
+        normalized.status = normalized.transport ? 'offline' : 'unconfigured';
+      }
+      const nextServers = existing
         ? currentServers.map((s) => (s.id === normalized.id ? normalized : s))
         : [...currentServers, normalized];
       await services.updateMCPServerSettings({ servers: toMCPServerSettingsMap(nextServers) });
@@ -426,14 +431,16 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
     set({ saving: true, lastError: null });
     const currentServers = get().mcpServers;
     const server = currentServers.find((s) => s.id === serverId);
-    const isCurrentRefresh = () => refreshVersion === settingsMutationVersion
-      && mcpRefreshTokens.get(serverId) === token
-      && get().mcpServers.find((candidate) => candidate.id === serverId) === server;
     if (!server) {
       mcpRefreshTokens.delete(serverId);
       set({ saving: mcpRefreshTokens.size > 0 });
       return;
     }
+    const isCurrentRefresh = () => refreshVersion === settingsMutationVersion
+      && mcpRefreshTokens.get(serverId) === token
+      && get().mcpServers.some((candidate) => candidate.id === serverId
+        && isMCPServerEnabled(candidate) === isMCPServerEnabled(server)
+        && sameMCPConnection(candidate, server));
 
     try {
       const snapshot = await services.mcpRuntimeConnect({ serverId, projectIds: [] });
@@ -500,6 +507,7 @@ export const useToolsStore = create<ToolsStore>((set, get) => ({
     set({ saving: true, lastError: null });
     try {
       await services.mcpOAuthLogout({ serverId, projectIds: [] });
+      mcpRefreshTokens.delete(serverId);
       set((state) => ({
         mcpServers: state.mcpServers.map((server) =>
           server.id === serverId

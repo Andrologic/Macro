@@ -123,13 +123,13 @@ export function createQueuedSubmissionRuntime(ports: QueuePorts) {
       // Keep later serialized mutations based on what was actually saved,
       // even when the following native ACK is lost. Never reinsert a removed copy.
       entries = next;
+      refreshRecovery();
       for (const entry of removed) {
         const admission = admissions.get(entry.id);
         if (!admission) throw new Error('Queued submission admission is missing.');
         await ports.finish(admission);
         admissions.delete(entry.id);
       }
-      refreshRecovery();
     });
     writes = write;
     return write;
@@ -267,7 +267,7 @@ export function createQueuedSubmissionRuntime(ports: QueuePorts) {
       if (!selected.size) return [];
       const ids = [...selected.keys()];
       // Reattach an active owner only as an invalidated record, never as a replayable direction.
-      const retained = [...entries, ...[...selected.values()].filter(entry => !entries.some(current => current.id === entry.id))];
+      const retained = [...selected.values()];
       // Refusal happens before DB deletion. A later cleanup refusal retains this marker on disk.
       await persist(current => [...current, ...retained.filter(item => !current.some(entry => entry.id === item.id))].map(entry => ids.includes(entry.id) && entry.direction ? {
         ...entry, direction: { ...entry.direction, deletionRequested: true },
@@ -316,9 +316,10 @@ export function createQueuedSubmissionRuntime(ports: QueuePorts) {
       return retireConfirmed(entry => entry.direction?.recoveryAssistantMessageId === assistantMessageId && entry.direction.recoveryRequestEnded === true);
     },
     confirmPersistedAssistant(assistant: ChatMessage) { return retireConfirmed(entry => Boolean(confirmedBy(entry, assistant, true))); },
-    async accept(entry: QueuedSubmission, pausedOnAccept = false) {
+    async accept(entry: QueuedSubmission, wasStopped?: () => boolean) {
       await persist(current => [...current, entry]);
-      if (pausedOnAccept) pause(entry.input.conversationId);
+      // A stop during admission may have found no persisted entry to pause.
+      if (wasStopped?.()) return pause(entry.input.conversationId);
       queueMicrotask(() => void drain(entry.input.conversationId));
     },
     assertCanDispatch,
@@ -351,11 +352,10 @@ export function createQueuedSubmissionRuntime(ports: QueuePorts) {
       const entry = await pendingEntry(id, true);
       try {
         await persist(current => current.filter(candidate => candidate.id !== id));
+      } finally {
         if (!entries.some(candidate => candidate.input.conversationId === entry.input.conversationId)) {
           paused.delete(entry.input.conversationId);
         }
-      }
-      finally {
         mutating.delete(id);
         queueMicrotask(() => void drain(entry.input.conversationId));
       }

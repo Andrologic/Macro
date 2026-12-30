@@ -44,10 +44,28 @@ describe('ShortcutsView', () => {
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
     expect(container.querySelector('[role="status"]')).toBeNull();
     expect(current()).toBe(original);
+    find('Disable shortcut').focus();
     await act(async () => find('Disable shortcut').click());
+    expect(document.activeElement === find('Record shortcut')).toBe(true);
     expect(current()).toBeNull();
+    find('Reset to default').focus();
     await act(async () => find('Reset to default').click());
+    expect(document.activeElement === find('Record shortcut')).toBe(true);
     expect(current()).toBe(original);
+  });
+
+  it('names Operate when resetting Architect would overwrite its shortcut', async () => {
+    const { setBinding, bindings } = useShortcutsStore.getState();
+    setBinding('app.switchMode.architect', null);
+    setBinding('app.switchMode.implement', bindings['app.switchMode.architect']);
+    const before = { ...useShortcutsStore.getState().bindings };
+    await act(async () => root.render(<SettingsSearchProvider><ShortcutsView /></SettingsSearchProvider>));
+    const reset = container.querySelector<HTMLButtonElement>('button[aria-label="Reset to default · Switch to Architect mode"]')!;
+    await act(async () => reset.click());
+    const error = container.querySelector('[role="alert"]');
+    expect(error?.textContent).toContain(' + 1');
+    expect(error?.textContent).toContain('Operate');
+    expect(useShortcutsStore.getState().bindings).toEqual(before);
   });
 
   it('exposes history bindings for editing only in custom mode', async () => {

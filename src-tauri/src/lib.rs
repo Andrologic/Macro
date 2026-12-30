@@ -261,6 +261,32 @@ fn install_browser_runtime_event_relays(app: &tauri::AppHandle) {
     }
 }
 
+// Wry requests an implicit exit after removing the last destroyed window.
+// Only the main window can ask the frontend for consent to close.
+fn guarded_close_target<T>(code: Option<i32>, recovering: bool, main: Option<T>) -> Option<T> {
+    main.filter(|_| code.is_none() && !recovering)
+}
+
+#[cfg(test)]
+mod exit_routing_tests {
+    use super::guarded_close_target;
+
+    #[test]
+    fn implicit_exit_waits_for_consent_only_while_main_exists() {
+        assert_eq!(
+            guarded_close_target(None, false, Some("main")),
+            Some("main")
+        );
+        assert_eq!(guarded_close_target::<&str>(None, false, None), None);
+    }
+
+    #[test]
+    fn explicit_and_recovery_exits_still_proceed_with_windows_open() {
+        assert_eq!(guarded_close_target(Some(0), false, Some("main")), None);
+        assert_eq!(guarded_close_target(None, true, Some("main")), None);
+    }
+}
+
 fn shutdown_mcp_runtime(app_handle: &tauri::AppHandle) {
     let runtime = app_handle.state::<commands::mcp::McpRuntimeManager>();
     let result = block_on_mcp_shutdown(runtime.shutdown_all());
@@ -759,7 +785,7 @@ fn initialize_desktop_profile(app: &tauri::App) -> Result<(), profile_startup::P
                 }
             },
             Err(e) => {
-                pool_state.set_failed(e.to_string()).await;
+                pool_state.set_open_failed(e.to_string()).await;
                 tracing::error!("Failed to initialize database: {}", e);
             }
         }
@@ -828,7 +854,7 @@ pub fn run() {
                     setup_pending_downgrade_activation.store(true, Ordering::Release);
                 }
                 Ok(false) => {
-                    if let Err(error) = app_updates::activate_staged_update(app.handle(), false) {
+                    if let Err(error) = app_updates::activate_staged_update(app.handle()) {
                         tracing::error!(%error, "Failed to activate staged application update");
                     }
                 }
@@ -1241,7 +1267,7 @@ pub fn run() {
                 // The native dialog's blocking API must run off Tauri's main thread.
                 let update_app = app_handle.clone();
                 std::thread::spawn(move || {
-                    if let Err(error) = app_updates::activate_staged_update(&update_app, false) {
+                    if let Err(error) = app_updates::activate_staged_update(&update_app) {
                         tracing::error!(%error, "Failed to activate staged application update");
                     }
                 });
@@ -1263,51 +1289,33 @@ pub fn run() {
             commands::pilot_secrets::suspend("window_destroyed");
             app_handle.state::<connect::TransferRuntime>().revoke();
         }
-        tauri::RunEvent::ExitRequested { api, code, .. }
-            if code.is_none()
-                && app_handle
-                    .state::<profile_startup::StartupRecovery>()
-                    .0
-                    .is_none() =>
-        {
-            tracing::info!(event = "app_shutdown_exit_request", explicit = false);
-            api.prevent_exit();
-            if let Some(window) = app_handle.get_window("main") {
-                if let Err(error) = window.close() {
-                    tracing::error!(%error, "Failed to request guarded application close");
+        tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => {
+            let (phase_name, reason, source) = match event {
+                tauri::RunEvent::ExitRequested { api, code, .. } => {
+                    let recovering = app_handle
+                        .state::<profile_startup::StartupRecovery>()
+                        .0
+                        .is_some();
+                    if let Some(window) =
+                        guarded_close_target(code, recovering, app_handle.get_window("main"))
+                    {
+                        tracing::info!(event = "app_shutdown_exit_request", explicit = false);
+                        api.prevent_exit();
+                        if let Err(error) = window.close() {
+                            tracing::error!(%error, "Failed to request guarded application close");
+                        }
+                        return;
+                    }
+                    ("exit_requested", "exit_requested", "exit-requested")
                 }
+                _ => ("exit", "process_exit", "exit"),
+            };
+            // Exit follows an accepted ExitRequested, but can also arrive alone.
+            if !app_handle.state::<AppQuitState>().begin_quit(source) {
+                return;
             }
-        }
-        tauri::RunEvent::ExitRequested { .. } => {
-            let phase = app_shutdown::Phase::begin("exit_requested");
-            commands::pilot_secrets::suspend("exit_requested");
-            let app_quit_state = app_handle.state::<AppQuitState>();
-            app_quit_state.mark_quitting("exit-requested");
-            app_shutdown::run_phase("mcp_runtime", || shutdown_mcp_runtime(app_handle));
-            if !app_shutdown::run_phase("connect_runtime", || {
-                tauri::async_runtime::block_on(
-                    app_handle.state::<connect::TransferRuntime>().shutdown(),
-                )
-            }) {
-                tracing::warn!("Connect transport cleanup remains unreconciled");
-            }
-            if app_shutdown::run_phase("owned_secret_operations", || {
-                tauri::async_runtime::block_on(secrets::blocking::shutdown())
-            })
-            .is_err()
-            {
-                tracing::warn!("Secret operation owner did not finish cleanly");
-            }
-            app_shutdown::run_phase("filesystem_watcher", || {
-                fs::watcher::shutdown_watcher(app_handle)
-            });
-            phase.finish(true);
-        }
-        tauri::RunEvent::Exit => {
-            let phase = app_shutdown::Phase::begin("exit");
-            commands::pilot_secrets::suspend("process_exit");
-            let app_quit_state = app_handle.state::<AppQuitState>();
-            app_quit_state.mark_quitting("exit");
+            let phase = app_shutdown::Phase::begin(phase_name);
+            commands::pilot_secrets::suspend(reason);
             app_shutdown::run_phase("mcp_runtime", || shutdown_mcp_runtime(app_handle));
             if !app_shutdown::run_phase("connect_runtime", || {
                 tauri::async_runtime::block_on(

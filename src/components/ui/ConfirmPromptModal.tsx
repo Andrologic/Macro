@@ -85,6 +85,7 @@ export const ConfirmPromptModal: React.FC<ConfirmPromptModalProps> = ({
             <div className="mt-3">
               <Input
                 value={value}
+                readOnly={isSubmitting}
                 onChange={(event) => setValue(event.target.value)}
                 placeholder={inputPlaceholder}
                 autoFocus

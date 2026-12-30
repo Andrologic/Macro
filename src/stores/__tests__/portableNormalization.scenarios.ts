@@ -5,11 +5,43 @@ import type { UseChatStoreScenarioContext } from '../useChatStore.test';
 import { buildMessageState } from '../chat/chatMessageState';
 import * as compaction from '../../services/contextCompaction';
 import { PortableWorkBudget } from '../../services/ai/portableHistoryInspection';
-import { PortableHistoryArchive } from '../../services/ai/portableHistoryArchive';
+import { PortableHistoryArchive, type PortableProjection } from '../../services/ai/portableHistoryArchive';
+import { portableDigest } from '../../services/ai/portableChatHistory';
+import { retireArchiveReaders } from '../../services/conversationPortableArchive';
+import * as archiveIpc from '../../services/ipc/connectArchive';
 import { readNativeTargetSpool, makeNormalizationSeed, writeNormalizationSeed, PORTABLE_FACTS, OMITTED_FACT, SOURCE_SUMMARY, TARGET_SUMMARY, PNG } from '../../test-utils/portableNormalizationRecipe';
 import { policy } from '../../services/ai/portableHistoryFixtures.testSupport';
 import type { ChatMessage } from '../../types';
 import type { StreamMessage } from '../../services/streamingChat';
+
+// Request preparation reopens archived images instead of trusting the UI cache.
+// The native target ran in a separate process. Serve its verified readback at the IPC boundary.
+async function serveTargetImage(id: string, images: PortableProjection['images']) {
+  expect(Object.values(images).flat()).toHaveLength(1);
+  const [messageId, [image]] = Object.entries(images).find(([, items]) => items.length)!;
+  const bytes = Buffer.from(image.dataUrl.split(',')[1], 'base64');
+  const resource: archiveIpc.ArchiveResource = {
+    uuid: image.id, messageId, kind: 'asset', field: 'bytes', ordinal: '1', position: '0',
+    mimeType: image.mimeType, bytes: String(bytes.length), sha256: await portableDigest(bytes),
+  };
+  const open = spyOn(archiveIpc, 'connectArchiveOpen').mockImplementation(async ({ conversationId, selector }) => {
+    if (conversationId !== id) throw new Error('unexpected_archive_conversation');
+    if (selector.kind !== 'resources' && !(selector.kind === 'asset' && selector.assetId === image.id)) {
+      throw new Error('unexpected_archive_selector');
+    }
+    return { readId: selector.kind === 'resources' ? selector.messageId : image.id, conversationId, generation: '1', manifest: 'target' };
+  });
+  const page = spyOn(archiveIpc, 'connectArchivePage').mockImplementation(async ({ readId }) => ({
+    pageId: readId + ':page', nextCursorId: null, items: readId === messageId ? [{ kind: 'resource' as const, resource }] : [],
+  }));
+  const materialize = spyOn(archiveIpc, 'connectArchiveMaterialize').mockImplementation(async ({ readId, resourceUuid, use }) => {
+    if (readId !== image.id || resourceUuid !== image.id || use !== 'image') throw new Error('unexpected_archive_asset');
+    return { backingId: image.id + ':backing', conversationId: id, manifest: 'target', resource, start: '0',
+      end: resource.bytes, complete: true, text: null, readyDataUrl: image.dataUrl, width: 1, height: 1 };
+  });
+  const release = spyOn(archiveIpc, 'connectArchiveRelease').mockResolvedValue(undefined);
+  return () => { open.mockRestore(); page.mockRestore(); materialize.mockRestore(); release.mockRestore(); };
+}
 
 export function registerPortableNormalizationScenarios(c: UseChatStoreScenarioContext) {
   const root = process.env.MACRO_PORTABLE_NORMALIZATION_DIR;
@@ -38,6 +70,12 @@ export function registerPortableNormalizationScenarios(c: UseChatStoreScenarioCo
     c.sendChatNonStreamingMock.mockImplementation(async () => { nonstreamSentinels++; throw new Error('provider_nonstream_forbidden'); });
     const builder = spyOn(compaction, 'buildCompactedMessagesForRequest').mockImplementation(async params => {
       const source = !params.orderedMessages.some(message => message.portable_history);
+      if (source && phase === 'seed') {
+        // Only the historical source app included source passages in new checkpoints.
+        // Keep testing that legacy dependency without adding it back to current Chat requests.
+        expect(params.citations.some(item => item.scope === 'source')).toBe(false);
+        params = { ...params, citations: [...params.citations, ...c.citationRecords.filter(item => item.scope === 'source')] };
+      }
       if (source && params.currentCompactionState) {
         expect(compaction.validateCompactionState(params.currentCompactionState, params.orderedMessages, params)).toBe(true); validatedSource++;
       }
@@ -127,6 +165,7 @@ export function registerPortableNormalizationScenarios(c: UseChatStoreScenarioCo
               expect(Object.values(projection.images).flat()[0].dataUrl).toContain(PNG);
               c.citationRecords = projection.citations as never;
               const { useChatStore } = await c.loadChatStore();
+              const restoreArchive = await serveTargetImage(id, projection.images);
               try {
               populate(useChatStore, id, projection.messages, projection.images);
               const compacted = await useChatStore.getState().compactConversationNow(id); expect(compacted.outcome).toBe('compacted');
@@ -165,7 +204,11 @@ export function registerPortableNormalizationScenarios(c: UseChatStoreScenarioCo
               const recoveryBytes = await collect('recovered', `Historical archive recovery data:\n${recovered}`, [OMITTED_FACT]);
               expect(await portableHistoryHashes(native.port, archive)).toBe(snapshotHash);
               measures.push({ source: provider, target, ...native.stats, preparedBytes: firstBytes, recoveredPreparedBytes: recoveryBytes, projectionMessages: projection.messages.length, preparationAndRecoveryMs: performance.now() - started, logicalWorkingPeak: budget.peak, summaryCalls, stringifyCalls: jsonCosts.stringifyCalls - beforeJson.stringifyCalls, stringifyOutputBytes: jsonCosts.stringifyOutputBytes - beforeJson.stringifyOutputBytes, parseCalls: jsonCosts.parseCalls - beforeJson.parseCalls, parseInputBytes: jsonCosts.parseInputBytes - beforeJson.parseInputBytes });
-              } finally { useChatStore.setState(c.createIdleChatStoreState()); c.citationRecords = []; }
+              } finally {
+                useChatStore.setState(c.createIdleChatStoreState());
+                c.citationRecords = [];
+                try { await retireArchiveReaders(id); } finally { restoreArchive(); }
+              }
             });
           }
         } finally { archive.dispose(); native.dispose(); expect(budget.used).toBe(0); }

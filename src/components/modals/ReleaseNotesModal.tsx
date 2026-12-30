@@ -55,13 +55,15 @@ export const ReleaseNotesModal: React.FC<ReleaseNotesModalProps> = ({ enabled })
     if (!visibleNote) return;
     const { note, seenVersions, clearPendingUpdate } = visibleNote;
     setVisibleNote(null);
-    const saves = [
-      savePreference(PREF_KEYS.RELEASE_NOTES_SEEN_VERSIONS, [...seenVersions, note.version]),
-    ];
-    if (clearPendingUpdate) {
-      saves.push(savePreference(PREF_KEYS.RELEASE_NOTES_PENDING_UPDATE, null));
-    }
-    void Promise.all(saves);
+    void savePreference(PREF_KEYS.RELEASE_NOTES_SEEN_VERSIONS, [...seenVersions, note.version])
+      .then(async () => {
+        if (clearPendingUpdate) {
+          await savePreference(PREF_KEYS.RELEASE_NOTES_PENDING_UPDATE, null);
+        }
+      })
+      .catch(() => {
+        // savePreference already reports persistence errors to the app.
+      });
   }, [visibleNote]);
 
   if (!enabled || !visibleNote) return null;

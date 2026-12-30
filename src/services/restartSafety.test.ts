@@ -3,6 +3,7 @@ import {
   hasUnapprovedRestartSafetyActivity,
   selectRestartSafetySnapshot,
   type RestartSafetySnapshot,
+  type RestartSafetySelectorInput,
 } from "./restartSafety";
 
 describe("selectRestartSafetySnapshot", () => {
@@ -36,12 +37,14 @@ describe("selectRestartSafetySnapshot", () => {
           id: "conversation-1",
           kind: "agent",
           phase: "streaming",
+          runtime: { sessionId: "session-1", turnId: null },
           title: "Build the release",
         },
         {
           id: "conversation-2",
           kind: "agent",
           phase: "preparing",
+          runtime: { sessionId: "session-2", turnId: null },
           title: "conversation-2",
         },
       ],
@@ -76,12 +79,14 @@ describe("selectRestartSafetySnapshot", () => {
         id: "conversation-1",
         kind: "agent",
         phase: "overflow_recovery",
+        runtime: { sessionId: "session-1", turnId: null },
         title: "Recovering stream",
       },
       {
         id: "conversation-2",
         kind: "agent",
         phase: "safety_compacting",
+        compaction: { eventId: null },
         title: "Compacting context",
       },
     ]);
@@ -126,6 +131,49 @@ describe("hasUnapprovedRestartSafetyActivity", () => {
     activeAgentCount: ids.length,
     activeWorkCount: ids.length,
     hasActiveWork: ids.length > 0,
+  });
+
+  const reply = { phase: "preparing", sessionId: "s1", turnId: "t1" } as const;
+  const inThread = (
+    runtime?: RestartSafetySelectorInput["conversationRuntimeById"][string],
+    summary?: string | null,
+  ) => selectRestartSafetySnapshot({
+    conversations: [],
+    conversationRuntimeById: { thread: runtime },
+    conversationCompactionStatusById: {
+      thread: summary === undefined ? undefined : { phase: "compacting" },
+    },
+    sessionCompactionEventsByConversationId: {
+      thread: summary ? [{ status: "running", id: summary }] : [],
+    },
+  });
+
+  it("checks both session and turn while allowing the same reply to progress", () => {
+    const approved = inThread(reply);
+    for (const phase of ["streaming", "overflow_recovery", "persisting"] as const) {
+      expect(hasUnapprovedRestartSafetyActivity(approved, inThread({ ...reply, phase }))).toBe(false);
+    }
+    expect(hasUnapprovedRestartSafetyActivity(approved, inThread({ ...reply, sessionId: "s2" }))).toBe(true);
+    expect(hasUnapprovedRestartSafetyActivity(approved, inThread({ ...reply, turnId: "t2" }))).toBe(true);
+  });
+
+  it("checks overlapping work independently and allows either operation to finish", () => {
+    const runtime = inThread(reply);
+    const summary = inThread(undefined, null);
+    const both = inThread(reply, null);
+    expect(hasUnapprovedRestartSafetyActivity(runtime, summary)).toBe(true);
+    expect(hasUnapprovedRestartSafetyActivity(summary, runtime)).toBe(true);
+    for (const single of [runtime, summary]) {
+      expect(hasUnapprovedRestartSafetyActivity(single, both)).toBe(true);
+      expect(hasUnapprovedRestartSafetyActivity(both, single)).toBe(false);
+    }
+  });
+
+  it("distinguishes replacement summaries once running events are available", () => {
+    const admission = inThread(undefined, null);
+    const running = inThread(undefined, "a");
+    expect(hasUnapprovedRestartSafetyActivity(admission, running)).toBe(false);
+    expect(hasUnapprovedRestartSafetyActivity(running, inThread(undefined, "b"))).toBe(true);
   });
 
   it("detects work that started after consent", () => {

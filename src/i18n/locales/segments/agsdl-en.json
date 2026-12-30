@@ -215,6 +215,7 @@
     "checksTitle": "Checks Macro runs by itself",
     "addressesTitle": "Outside addresses the blueprint can reach",
     "systemsFailed": "Macro could not list your blueprints.",
+    "partialCatalog": "Some blueprints or versions could not be loaded.",
     "noSystems": "No blueprint is ready to launch. Save a version in Architect first.",
     "noVersionShort": "no version",
     "chooseSystem": "Choose a blueprint",
@@ -1415,6 +1416,7 @@
       "date": "Day",
       "time": "Time",
       "past": "Choose a moment in the future.",
+      "invalidTime": "This time does not exist on that date in your time zone. Choose another time.",
       "deadlineWarning": "The response deadline for this request is {{time}}, before the snooze ends. If nobody answers by then, it will expire."
     },
     "deleteDialog": {
@@ -1856,12 +1858,10 @@
       "downloadFailed": "The download failed"
     },
     "saveVersion": {
-      "title": "Save version {{number}}",
-      "action": "Save version {{number}}",
       "notePlaceholder": "What changes in this version…",
       "checking": "Checking the blueprint…",
       "oldFormat": "This blueprint is in an older format",
-      "convertNotice": "Macro will update it to create version {{number}}. The draft is converted at the same time; versions already saved do not change.",
+      "convertNotice": "Macro will update it to create a new version. The draft is converted at the same time. Saved versions stay unchanged.",
       "convertDetails": "AgSDL 0.3.0 → 0.4.0.",
       "cannotConvert": "This version cannot be saved",
       "cannotSave": "The blueprint contains errors",

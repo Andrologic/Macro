@@ -47,7 +47,7 @@ export function OperateThreadRowView({ thread, runFinished = false, onFilterRun,
   const [pending, setPending] = useState(false);
   const action = thread.operatorAction;
   const reason = thread.reason;
-  const snoozedUntil = thread.facts?.snoozeUntilMs ?? null;
+  const snoozedUntil = snoozed ? thread.facts?.snoozeUntilMs ?? null : null;
   const state = reason ?? operateThreadState(thread, runFinished);
   const status = state === 'available' ? { icon: 'message-circle' as const, tone: 'muted' as const }
     : state === 'working' ? operateRunPresentation.active
@@ -67,11 +67,11 @@ export function OperateThreadRowView({ thread, runFinished = false, onFilterRun,
   const identity = (distinguish || following) && showRunName ? <RunIdentity name={thread.runLabel} system={thread.systemLabel}
     suffix={suffix} at={thread.activityAtMs} /> : null;
   const day = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : moment(time);
-  const returns = snoozed && snoozedUntil !== null ? t('agsdl.inbox.returns', { time: day(snoozedUntil) }) : null;
+  const returns = snoozedUntil !== null ? t('agsdl.inbox.returns', { time: day(snoozedUntil) }) : null;
   const deadline = thread.request && thread.responseDeadlineMs !== null ? t('agsdl.inbox.deadline', { time: day(thread.responseDeadlineMs) }) : null;
   const cardDetails = [taskName, runLabel, thread.projectLabel, taskName !== thread.agentLabel && thread.agentLabel,
     reasonWord, deadline].filter(Boolean).join('\n');
-  const pastReturn = snoozed && snoozedUntil !== null && operateSnoozeDeadlineWarning(thread, snoozedUntil) !== null;
+  const pastReturn = snoozedUntil !== null && operateSnoozeDeadlineWarning(thread, snoozedUntil) !== null;
   const canSnooze = thread.canSnooze;
   const startSnooze = (position: SidebarMenuPosition) => setSnoozeMenu(position);
   const openPrimary = () => void inspectOperateThread(thread).catch(failed);
@@ -115,7 +115,7 @@ export function OperateThreadRowView({ thread, runFinished = false, onFilterRun,
       </>} />
     {snoozeMenu && <OperateSnoozeMenu deadline={thread.responseDeadlineMs} onSnooze={until => snoozeOperateThread(thread, until)} position={snoozeMenu} onClose={() => setSnoozeMenu(null)}
       onCustom={() => setSnoozeDialog(true)} />}
-    {snoozeDialog && <OperateSnoozeDialog deadline={thread.responseDeadlineMs} onSnooze={until => snoozeOperateThread(thread, until)} returnFocusRef={openRef} onClose={() => setSnoozeDialog(false)} />}
+    {snoozeDialog && <OperateSnoozeDialog initialUntil={snoozedUntil ?? undefined} deadline={thread.responseDeadlineMs} onSnooze={until => snoozeOperateThread(thread, until)} returnFocusRef={openRef} onClose={() => setSnoozeDialog(false)} />}
   </>;
 }
 

@@ -122,6 +122,37 @@ describe('ReleaseNotesModal', () => {
     );
   });
 
+  it('keeps downloaded notes available when marking them as seen fails', async () => {
+    currentAppVersion = '0.2.0';
+    pendingUpdateNote = { version: '0.2.0', content: 'Downloaded notes' };
+    savePreferenceMock.mockRejectedValueOnce(new Error('Write failed'));
+    await renderModal();
+    await act(async () => closeButton()?.click());
+
+    expect(closeButton()).toBeNull();
+    expect(savePreferenceMock.mock.calls).toEqual([
+      [preferenceKeys.RELEASE_NOTES_SEEN_VERSIONS, ['0.2.0']],
+    ]);
+
+    await act(async () => root.render(<ReleaseNotesModal enabled={false} />));
+    await renderModal();
+    expect(document.body.textContent).toContain('Downloaded notes');
+  });
+
+  it('stays closed when clearing the downloaded note fails after marking it as seen', async () => {
+    currentAppVersion = '0.2.0';
+    pendingUpdateNote = { version: '0.2.0', content: 'Downloaded notes' };
+    savePreferenceMock.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Write failed'));
+    await renderModal();
+    await act(async () => closeButton()?.click());
+
+    expect(closeButton()).toBeNull();
+    expect(savePreferenceMock.mock.calls).toEqual([
+      [preferenceKeys.RELEASE_NOTES_SEEN_VERSIONS, ['0.2.0']],
+      [preferenceKeys.RELEASE_NOTES_PENDING_UPDATE, null],
+    ]);
+  });
+
   it('waits for the app to be ready before displaying an unseen note', async () => {
     await act(async () => root.render(<ReleaseNotesModal enabled={false} />));
     expect(document.querySelector('[data-testid="release-notes-modal"]')).toBeNull();

@@ -5,8 +5,10 @@ import type {
 import {
   isTransientCompactionStatus,
   type ConversationCompactionStatus,
+  type SessionCompactionEvent,
 } from "./contextCompactionSession";
 import { isConversationRuntimeActive } from "../stores/chat/chatRuntimeState";
+import { appShutdownActiveRuns } from "./tauriIpc";
 
 export type RestartSafetyActivityKind = "agent" | "execution";
 
@@ -15,6 +17,8 @@ export interface RestartSafetyActivity {
   kind: RestartSafetyActivityKind;
   phase: string;
   title: string | null;
+  runtime?: { sessionId: string | null; turnId: string | null };
+  compaction?: { eventId: string | null };
 }
 
 export interface RestartSafetySnapshot {
@@ -25,20 +29,28 @@ export interface RestartSafetySnapshot {
   hasActiveWork: boolean;
 }
 
-const restartSafetyActivityKey = (activity: RestartSafetyActivity): string =>
-  `${activity.kind}:${activity.id}`;
-
 export const hasUnapprovedRestartSafetyActivity = (
   approved: RestartSafetySnapshot,
   current: RestartSafetySnapshot,
 ): boolean => {
-  const approvedKeys = new Set([
-    ...approved.activeAgents.map(restartSafetyActivityKey),
-    ...(approved.activeExecutions ?? []).map(restartSafetyActivityKey),
-  ]);
-  return [...current.activeAgents, ...(current.activeExecutions ?? [])].some(
-    (activity) => !approvedKeys.has(restartSafetyActivityKey(activity)),
-  );
+  const executions = new Set(approvedExecutionIds(approved));
+  if (current.activeExecutions?.some(({ id }) => !executions.has(id))) return true;
+
+  // One visible row can cover two independently interruptible operations.
+  const agents = new Map(approved.activeAgents.map(agent => [agent.id, agent]));
+  return current.activeAgents.some(({ id, runtime, compaction }) => {
+    const previous = agents.get(id);
+    if (!previous) return true;
+    if (runtime && (
+      runtime.sessionId !== previous.runtime?.sessionId ||
+      runtime.turnId !== previous.runtime?.turnId
+    )) return true;
+    if (!compaction) return false;
+    if (!previous.compaction) return true;
+    // Admission can precede the running event for the same compaction.
+    return compaction.eventId !== null && previous.compaction.eventId !== null &&
+      compaction.eventId !== previous.compaction.eventId;
+  });
 };
 
 export interface RestartSafetySelectorInput {
@@ -49,9 +61,32 @@ export interface RestartSafetySelectorInput {
   conversationCompactionStatusById?: Readonly<
     Record<string, Pick<ConversationCompactionStatus, "phase"> | undefined>
   >;
+  sessionCompactionEventsByConversationId?: Readonly<
+    Record<string, readonly Pick<SessionCompactionEvent, "id" | "status">[] | undefined>
+  >;
   /** Complete process-owned run ids read through the native shutdown port. */
   executionIds?: ReadonlyArray<string>;
 }
+
+/** Read Chat last so work started during native IPC is included too. */
+export const readRestartSafetySnapshot = async (
+  getChatState: () => Omit<RestartSafetySelectorInput, "executionIds">,
+): Promise<RestartSafetySnapshot> => {
+  // A failed native read must never be treated as an idle process.
+  const executionIds = await appShutdownActiveRuns();
+  const chat = getChatState();
+  return selectRestartSafetySnapshot({
+    conversations: chat.conversations,
+    conversationRuntimeById: chat.conversationRuntimeById,
+    conversationCompactionStatusById: chat.conversationCompactionStatusById,
+    sessionCompactionEventsByConversationId: chat.sessionCompactionEventsByConversationId,
+    executionIds,
+  });
+};
+
+/** Native admission checks the approved identities again before retiring work. */
+export const approvedExecutionIds = (approved: RestartSafetySnapshot): string[] =>
+  (approved.activeExecutions ?? []).map(activity => activity.id);
 
 const hasUsableId = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
@@ -79,14 +114,15 @@ const collectActiveAgentActivities = (
   for (const [conversationId, runtime] of Object.entries(
     input.conversationRuntimeById,
   )) {
-    if (!hasUsableId(conversationId) || !isConversationRuntimeActive(runtime)) {
+    if (!hasUsableId(conversationId) || !runtime || !isConversationRuntimeActive(runtime)) {
       continue;
     }
 
     activitiesByConversationId.set(conversationId, {
       id: conversationId,
       kind: "agent",
-      phase: runtime?.phase ?? "unknown",
+      phase: runtime.phase,
+      runtime: { sessionId: runtime.sessionId, turnId: runtime.turnId ?? null },
       title: getConversationTitle(input.conversations, conversationId),
     });
   }
@@ -102,11 +138,17 @@ const collectActiveAgentActivities = (
       continue;
     }
 
-    if (!activitiesByConversationId.has(conversationId)) {
+    const events = input.sessionCompactionEventsByConversationId?.[conversationId];
+    const eventId = events?.find(event => event.status === "running")?.id ?? null;
+    const existing = activitiesByConversationId.get(conversationId);
+    if (existing) {
+      existing.compaction = { eventId };
+    } else {
       activitiesByConversationId.set(conversationId, {
         id: conversationId,
         kind: "agent",
         phase: status.phase,
+        compaction: { eventId },
         title: getConversationTitle(input.conversations, conversationId),
       });
     }

@@ -119,18 +119,33 @@ export function operateSnoozeOptions(nowMs: number, deadlineMs: number | null): 
   return options;
 }
 
+/** Only relative choices may move while the menu is open. */
+export function resolveOperateSnoozeOption(option: OperateSnoozeOption, nowMs: number): number | null {
+  if (option.id === 'hour') return nowMs + 60 * MINUTE;
+  return option.untilMs > nowMs ? option.untilMs : null;
+}
+
 const pad = (value: number) => String(value).padStart(2, '0');
 /** Default of the custom date dialog: tomorrow 09:00, as `type="date"` / `type="time"` values. */
-export function defaultOperateSnoozeInput(nowMs: number, initialUntil?: number): { date: string; time: string } {
+export function defaultOperateSnoozeInput(nowMs: number, initialUntil?: number) {
   const local = new Date(initialUntil ?? atLocalTime(new Date(nowMs), 1, 9));
   return {
+    initialUntil,
     date: `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`,
     time: `${pad(local.getHours())}:${pad(local.getMinutes())}`,
   };
 }
-/** `NaN` when either field is empty or malformed. */
-export function parseOperateSnoozeInput(date: string, time: string): number {
+/** `NaN` for incomplete, malformed or nonexistent local dates and times. */
+export function parseOperateSnoozeInput(date: string, time: string, initial?: ReturnType<typeof defaultOperateSnoozeInput>): number {
+  // Local minute fields cannot encode seconds or distinguish the two occurrences of a repeated hour.
+  if (initial?.initialUntil !== undefined && date === initial.date && time === initial.time) return initial.initialUntil;
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date), clock = /^(\d{2}):(\d{2})$/.exec(time);
   if (!day || !clock) return Number.NaN;
-  return new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]), Number(clock[1]), Number(clock[2])).getTime();
+  const year = Number(day[1]), month = Number(day[2]) - 1, dayOfMonth = Number(day[3]);
+  const hours = Number(clock[1]), minutes = Number(clock[2]);
+  const local = new Date(year, month, dayOfMonth, hours, minutes);
+  // Date silently advances times in a daylight-saving gap.
+  if (local.getFullYear() !== year || local.getMonth() !== month || local.getDate() !== dayOfMonth ||
+      local.getHours() !== hours || local.getMinutes() !== minutes) return Number.NaN;
+  return local.getTime();
 }

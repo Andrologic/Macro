@@ -74,15 +74,62 @@ describe('contextCompactionOrchestrator', () => {
   it('sends without compaction when the projected payload fits', async () => {
     const messages = [message('u1', 'user', 'hello')];
 
-    const result = await runContextCompactionOrchestration(baseParams(messages));
+    const calls: StreamMessage[][] = [];
+    const result = await runContextCompactionOrchestration({
+      ...baseParams(messages),
+      estimateSerializedPayloadTokens: (payload) => {
+        calls.push(payload);
+        return estimateByText(payload);
+      },
+    });
 
     expect(result.outcome).toBe('completed');
     if (result.outcome !== 'completed') {
       throw new Error('expected completed result');
     }
     expect(result.evaluation.decision).toBe('send');
+    expect(calls).toEqual([result.result.messages]);
+    expect(result.result.footprintBefore).toEqual(result.preflightFootprint);
+    expect(result.result.footprintAfter).toEqual(result.preflightFootprint);
     expect(result.result.compactionState).toBeNull();
     expect(result.shouldPersistCompaction).toBe(false);
+  });
+
+  it('estimates the pruned payload once and bases checkpoint creation on its reduced size', async () => {
+    const read = (line: string) =>
+      `<tool_context tool="read" detail="src/file.ts">\n${line.repeat(300)}\n</tool_context>`;
+    const messages = [
+      message('u1', 'user', 'Inspect the file.'),
+      message('a1', 'assistant', read('old line\n')),
+      message('u2', 'user', 'Read it again.'),
+      message('a2', 'assistant', read('new line\n')),
+      message('u3', 'user', 'Continue.'),
+    ];
+    const params = baseParams(messages);
+    const calls: StreamMessage[][] = [];
+    const result = await runContextCompactionOrchestration({
+      ...params,
+      footprintFields: {
+        ...params.footprintFields,
+        modelContextWindowTokens: 5_000,
+        outputLimitTokens: 500,
+      },
+      estimateSerializedPayloadTokens: (payload) => {
+        calls.push(payload);
+        return String(payload[2].content).includes('[pruned tool context]') ? 900 : 3_500;
+      },
+    });
+
+    if (result.outcome !== 'completed') throw new Error('expected completed result');
+    expect(result.evaluation.decision).toBe('compact');
+    expect(result.result.decision).toBe('send');
+    expect(result.result.compactionState).toBeNull();
+    expect(result.result.footprintBefore.serializedPayloadTokens).toBe(3_500);
+    expect(result.result.footprintAfter.serializedPayloadTokens).toBe(900);
+    expect(result.result.messages[2].content).toContain('[pruned tool context]');
+    expect(result.result.messages[4].content).toContain('new line');
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toEqual(result.result.messages);
   });
 
   it('creates a durable checkpoint from proactive pre-send pressure', async () => {
@@ -94,6 +141,7 @@ describe('contextCompactionOrchestrator', () => {
       message('u3', 'user', 'new request'),
     ];
 
+    const calls: StreamMessage[][] = [];
     const result = await runContextCompactionOrchestration({
       ...baseParams(messages),
       footprintFields: {
@@ -101,7 +149,10 @@ describe('contextCompactionOrchestrator', () => {
         modelContextWindowTokens: 5_000,
         outputLimitTokens: 500,
       },
-      estimateSerializedPayloadTokens: () => 3_500,
+      estimateSerializedPayloadTokens: (payload) => {
+        calls.push(payload);
+        return 3_500;
+      },
       buildForceCompaction: true,
       generateSummary: async () => 'Proactive compacted summary.',
     });
@@ -113,6 +164,8 @@ describe('contextCompactionOrchestrator', () => {
     expect(result.evaluation.decision).toBe('compact');
     expect(result.preflightFootprint.isHardStop).toBe(false);
     expect(result.result.compactionState?.summaryText).toContain('Proactive');
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toEqual(result.result.messages);
     expect(result.shouldPersistCompaction).toBe(true);
   });
 

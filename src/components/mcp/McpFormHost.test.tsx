@@ -120,6 +120,35 @@ describe('global MCP form dialog', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('accepts one emoji and rejects two for a one-code-point field', async () => {
+    const { host, send, responses } = setup();
+    await act(async () => { root.render(<McpFormHostView host={host} />); });
+    await act(async () => {
+      send({
+        ...request('emoji', 'alpha'),
+        prompts: [{ id: 'prompt', request: {
+          method: 'elicitation/create', params: { mode: 'form', message: 'Choose a symbol', requestedSchema: {
+            type: 'object', properties: { symbol: { type: 'string', maxLength: 1 } }, required: ['symbol'],
+          } },
+        } }],
+      });
+    });
+    const input = document.querySelector('input[type="text"]') as HTMLInputElement;
+    // HTML maxlength counts UTF-16 units and would block even one emoji.
+    expect(input.hasAttribute('maxlength')).toBe(false);
+    const enter = (value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    await act(async () => { enter('😀😀'); });
+    await act(async () => { click('Review values'); });
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('above the allowed maximum');
+    await act(async () => { enter('😀'); });
+    await act(async () => { click('Review values'); });
+    await act(async () => { click('Send reviewed values'); });
+    expect(responses).toMatchObject([{ answers: [{ action: 'accept', content: { symbol: '😀' } }] }]);
+  });
+
   it('keeps an incoming form above an existing modal and releases it on expiry', async () => {
     const { host, send } = setup();
     const warning = spyOn(notify, 'warning').mockImplementation(() => 'qa-expiry');

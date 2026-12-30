@@ -215,6 +215,7 @@
     "checksTitle": "Macro が自動で実行する確認",
     "addressesTitle": "ブループリントがアクセスできる外部アドレス",
     "systemsFailed": "ブループリントの一覧を取得できませんでした。",
+    "partialCatalog": "一部のブループリントまたはバージョンを読み込めませんでした。",
     "noSystems": "起動できるブループリントがありません。まず Architect でバージョンを保存してください。",
     "noVersionShort": "バージョンなし",
     "chooseSystem": "ブループリントを選択",
@@ -1415,6 +1416,7 @@
       "date": "日付",
       "time": "時刻",
       "past": "未来の日時を選んでください。",
+      "invalidTime": "お使いのタイムゾーンでは、指定した日にこの時刻は存在しません。別の時刻を選択してください。",
       "deadlineWarning": "この依頼の回答期限は {{time}} で、保留の終了より前です。それまでに回答がないと期限切れになります。"
     },
     "deleteDialog": {
@@ -1856,12 +1858,10 @@
       "downloadFailed": "ダウンロードに失敗しました"
     },
     "saveVersion": {
-      "title": "バージョン {{number}} を保存",
-      "action": "バージョン {{number}} を保存",
       "notePlaceholder": "この版での変更点…",
       "checking": "ブループリントを確認しています…",
       "oldFormat": "このブループリントは古い形式です",
-      "convertNotice": "Macro はバージョン {{number}} を作成するためにこれを更新します。下書きも同時に変換され、保存済みの版は変わりません。",
+      "convertNotice": "Macro は新しいバージョンを作成するためにこれを更新します。下書きも同時に変換されます。保存済みのバージョンは変わりません。",
       "convertDetails": "AgSDL 0.3.0 → 0.4.0。",
       "cannotConvert": "このバージョンは保存できません",
       "cannotSave": "ブループリントにエラーがあります",

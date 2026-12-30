@@ -1,4 +1,5 @@
-import { StreamStopUnconfirmedError, preserveStreamStopError, withStreamCleanup } from "./streamCancellation";
+import { StreamStopUnconfirmedError, combineStreamErrors, withStreamCleanup } from './streamCancellation';
+import { isChatAdmissionFailure, MacroServiceError, toServiceError } from '../contracts/errors';
 import type { ProviderTurnState } from '../../types';
 import { ARCHITECT_POST_TOOL_RETRY_SYSTEM_PROMPT } from '../../domains/chat/prompts';
 import { getMacroToolRegistryEntry, type JsonSchema } from '../../shared/macroToolRegistry';
@@ -217,8 +218,17 @@ export async function runToolCallingLoop(
       } catch (error) {
         try { await recordAttempt(interruptedAttempt()); }
         catch (secondary) {
-          if (error instanceof StreamStopUnconfirmedError) throw preserveStreamStopError(error, secondary);
-          throw secondary;
+          if (error instanceof StreamStopUnconfirmedError || secondary instanceof StreamStopUnconfirmedError) {
+            throw combineStreamErrors(error, secondary);
+          }
+          // Keep raw diagnostics off the public message and preserve admission's no-retry code.
+          const failure = new AggregateError(
+            [error, secondary],
+            'The provider turn failed and the generation attempt could not be saved.',
+          );
+          const admission = [error, secondary].find(isChatAdmissionFailure);
+          if (admission) throw new MacroServiceError(toServiceError(admission).code, failure.message, failure);
+          throw failure;
         }
         throw error;
       }

@@ -45,14 +45,13 @@ import { devLogger } from "../utils/devLogger";
 import { sanitizeWindowBounds, type MonitorBounds } from '../services/windowBounds';
 import {
   hasUnapprovedRestartSafetyActivity,
-  selectRestartSafetySnapshot,
-  type RestartSafetySnapshot,
+  approvedExecutionIds,
+  readRestartSafetySnapshot,
 } from '../services/restartSafety';
 import { notify } from '../components/ui/toastService';
 import i18n from '../i18n';
 import {
   appExitCleanly,
-  appShutdownActiveRuns,
   appShutdownPrepare,
   appInstallerCloseRequestPending,
   appInstallerCloseRespond,
@@ -78,18 +77,6 @@ let lastSavedState: string | null = null;
 let restorePromise: Promise<void> | null = null;
 
 type NativeWindowThemePreference = 'light' | 'dark' | null;
-
-const getRestartSafetySnapshot = async (): Promise<RestartSafetySnapshot> => {
-  // A failed native read must reach the close error path, never become "idle".
-  const executionIds = await appShutdownActiveRuns();
-  const chatState = useChatStore.getState();
-  return selectRestartSafetySnapshot({
-    conversations: chatState.conversations,
-    conversationRuntimeById: chatState.conversationRuntimeById,
-    conversationCompactionStatusById: chatState.conversationCompactionStatusById,
-    executionIds,
-  });
-};
 
 const confirmCloseWithActiveWork = async (activeWorkCount: number, retirementStarted = false, activeExecutions = false): Promise<boolean> => {
   const { ask } = await import('@tauri-apps/plugin-dialog');
@@ -522,18 +509,25 @@ export function useWindowRestoration() {
       }
 
       closeInProgressRef.current = true;
+      const hadPendingSave = saveTimeout !== null;
       clearPendingWindowStateSave();
+      const resumeAfterRefusal = () => {
+        closeInProgressRef.current = false;
+        if (hadPendingSave && !cancelled && saveTimeout === null) {
+          debouncedSave();
+        }
+      };
       let installerRequestedClose = false;
       let releaseShutdownGate: (() => void) | null = null;
       try {
         installerRequestedClose = await appInstallerCloseRequestPending();
-        const approvedSafety = await getRestartSafetySnapshot();
+        const approvedSafety = await readRestartSafetySnapshot(useChatStore.getState);
         if (approvedSafety.hasActiveWork) {
           if (!(await confirmCloseWithActiveWork(approvedSafety.activeWorkCount, nativeShutdownStartedRef.current, !!approvedSafety.activeExecutions?.length))) {
             if (installerRequestedClose) {
               await appInstallerCloseRespond(false);
             }
-            closeInProgressRef.current = false;
+            resumeAfterRefusal();
             return;
           }
         }
@@ -544,7 +538,7 @@ export function useWindowRestoration() {
           shutdownGateRef.current?.();
           shutdownGateRef.current = null;
         };
-        const safetyAfterConsent = await getRestartSafetySnapshot();
+        const safetyAfterConsent = await readRestartSafetySnapshot(useChatStore.getState);
         if (
           hasUnapprovedRestartSafetyActivity(approvedSafety, safetyAfterConsent)
           && !(await confirmCloseWithActiveWork(safetyAfterConsent.activeWorkCount, nativeShutdownStartedRef.current, !!safetyAfterConsent.activeExecutions?.length))
@@ -554,7 +548,7 @@ export function useWindowRestoration() {
           }
           releaseShutdownGate();
           releaseShutdownGate = null;
-          closeInProgressRef.current = false;
+          resumeAfterRefusal();
           return;
         }
 
@@ -562,7 +556,7 @@ export function useWindowRestoration() {
         await runWithPotentialShutdown(async () => {
           // Flush failures and declined consent leave native ownership intact.
           try {
-            await appShutdownPrepare((safetyAfterConsent.activeExecutions ?? []).map(activity => activity.id));
+            await appShutdownPrepare(approvedExecutionIds(safetyAfterConsent));
             nativeShutdownStartedRef.current = true;
           } catch (error) {
             nativeShutdownStartedRef.current ||= shutdownStartedAfterFailure(error);
@@ -614,7 +608,7 @@ export function useWindowRestoration() {
       unlistenCloseRequested?.();
       unregisterWindowStateFlush();
     };
-  }, [saveWindowState]);
+  }, [debouncedSave, saveWindowState]);
 
   // Restore window state on mount
   useEffect(() => {

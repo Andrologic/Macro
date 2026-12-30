@@ -66,11 +66,34 @@ describe('HeaderStatus', () => {
     expect(useNotificationCenterStore.getState().items[0]?.readAt).not.toBeNull();
     expect(button.querySelector('.bg-primary')).toBeNull();
 
+    dialog!.querySelector('button')!.focus();
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
 
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(document.getElementById(dialog!.id)).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('preserves outside focus when dismissed by Escape or an outside click', async () => {
+    const { HeaderStatus } = await import('./HeaderStatus');
+    await act(async () => root.render(<HeaderStatus />));
+    const bell = container.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')!;
+    const outside = container.querySelector('button')!;
+
+    for (const event of [
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      new MouseEvent('mousedown', { bubbles: true }),
+    ]) {
+      await act(async () => bell.click());
+      expect(bell.getAttribute('aria-expanded')).toBe('true');
+      outside.focus();
+      await act(async () => {
+        outside.dispatchEvent(event);
+      });
+      expect(bell.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(outside);
+    }
   });
 });

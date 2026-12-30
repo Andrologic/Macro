@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { MicrophoneRecorder } from './microphoneRecorder';
 
 class FakeMediaRecorder extends EventTarget {
@@ -16,6 +16,10 @@ class FakeMediaRecorder extends EventTarget {
   }
 
   stop(): void {
+    this.endRecording();
+  }
+
+  endRecording(): void {
     this.state = 'inactive';
     const dataEvent = new Event('dataavailable') as BlobEvent;
     Object.defineProperty(dataEvent, 'data', {
@@ -86,10 +90,12 @@ describe('MicrophoneRecorder', () => {
 
   it('records supported audio and releases the microphone track after stop', async () => {
     const recorder = new MicrophoneRecorder();
-    await recorder.start(30);
+    const onAutoStop = mock(() => {});
+    await recorder.start(30, onAutoStop);
 
     const audio = await recorder.stop();
 
+    expect(onAutoStop).not.toHaveBeenCalled();
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(audio.mimeType).toBe('audio/wav');
     expect(audio.pcm16MonoSampleRate).toBe(16_000);
@@ -98,6 +104,59 @@ describe('MicrophoneRecorder', () => {
     const bytes = new Uint8Array(await audio.blob.arrayBuffer());
     expect(new TextDecoder().decode(bytes.slice(0, 4))).toBe('RIFF');
     expect(new TextDecoder().decode(bytes.slice(8, 12))).toBe('WAVE');
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+  });
+
+  it('delivers one WAV on spontaneous stop without stopping the recorder again', async () => {
+    const started = Promise.withResolvers<FakeMediaRecorder>();
+    const nativeStop = mock(() => {});
+    class ObservedRecorder extends FakeMediaRecorder {
+      override start() { super.start(); started.resolve(this); }
+      override stop = nativeStop;
+    }
+    Object.defineProperty(globalThis, 'MediaRecorder', { configurable: true, value: ObservedRecorder });
+    const decode = spyOn(AudioContext.prototype, 'decodeAudioData');
+    const recorder = new MicrophoneRecorder();
+    const results: ReturnType<MicrophoneRecorder['stop']>[] = [];
+    const onAutoStop = () => { results.push(recorder.stop()); };
+    await recorder.start(30, onAutoStop);
+
+    const active = await started.promise;
+    active.endRecording();
+    active.dispatchEvent(new Event('stop'));
+
+    expect(results).toHaveLength(1);
+    const audio = await results[0]!;
+    expect(audio.mimeType).toBe('audio/wav');
+    expect(decode).toHaveBeenCalledTimes(1);
+    expect(nativeStop).not.toHaveBeenCalled();
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+    await expect(recorder.stop()).rejects.toThrow('No microphone recording is active');
+  });
+
+  it('releases the microphone before decoding and only once if decoding fails', async () => {
+    const started = Promise.withResolvers<void>();
+    const decoding = Promise.withResolvers<AudioBuffer>();
+    Object.defineProperty(globalThis, 'AudioContext', {
+      configurable: true,
+      value: class {
+        decodeAudioData() {
+          started.resolve();
+          return decoding.promise;
+        }
+
+        async close(): Promise<void> {}
+      },
+    });
+    const recorder = new MicrophoneRecorder();
+    await recorder.start(30);
+
+    const stopping = recorder.stop();
+    await started.promise;
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+
+    decoding.reject(new Error('Decoding failed'));
+    await expect(stopping).rejects.toThrow('Decoding failed');
     expect(stopTrack).toHaveBeenCalledTimes(1);
   });
 

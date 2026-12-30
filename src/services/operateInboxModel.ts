@@ -70,6 +70,7 @@ export interface OperateThreadRow extends OperateRunTarget {
   kind: 'thread';
   key: string;
   runKey: string;
+  runStatus: OperateRunStatus;
   instanceId: string;
   agentId: string;
   agentLabel: string;
@@ -267,7 +268,7 @@ export function selectOperateInbox(
       const reason = snooze === 'snoozed' ? snooze : request ? requestReason(request) : failure ?? wake;
       const at = reason === 'snoozeElapsed' ? meta?.snoozeUntilMs ?? null
         : meta?.activityAtMs ?? startedAtMs;
-      const item: OperateThreadRow = { kind: 'thread', key: JSON.stringify([key, thread.instanceId]), runKey: key,
+      const item: OperateThreadRow = { kind: 'thread', key: JSON.stringify([key, thread.instanceId]), runKey: key, runStatus: status,
         scope, conversationId, location, systemLabel, projectLabel, runLabel, instanceId: thread.instanceId,
         agentId: thread.agentId, agentLabel: thread.agentLabel, taskLabel, idle: thread.idle, hidden: hidden.has(thread.agentId), stale,
         reason, requestId: request?.id, request: summary, canSnooze: canAct, operatorAction: canAct ? thread.operatorAction : undefined, elapsedMs: elapsed(at, now), activityAtMs: at,

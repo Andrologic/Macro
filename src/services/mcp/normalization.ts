@@ -11,6 +11,34 @@ export const hasRunnableMCPTransport = (server: Pick<MCPServer, 'transport'>): b
     : Boolean(transport && 'url' in transport && transport.url.trim().length > 0);
 };
 
+const sameEntries = (a: Record<string, string> = {}, b: Record<string, string> = {}) =>
+  Object.keys(a).length === Object.keys(b).length &&
+  Object.entries(a).every(([key, value]) => b[key] === value);
+
+export const sameMCPConnection = (a: MCPServer, b: MCPServer): boolean => {
+  const left = a.transport;
+  const right = b.transport;
+  if (!left || !right) return left === right;
+  if (left.type === 'stdio' || right.type === 'stdio') {
+    return left.type === 'stdio' && right.type === 'stdio' &&
+      left.command === right.command &&
+      JSON.stringify(left.args ?? []) === JSON.stringify(right.args ?? []) &&
+      sameEntries(left.env, right.env);
+  }
+
+  const auth = a.authorization;
+  const nextAuth = b.authorization;
+  return left.type === right.type &&
+    left.url === right.url &&
+    sameEntries(left.headers, right.headers) &&
+    (a.protocol?.mode ?? 'auto') === (b.protocol?.mode ?? 'auto') &&
+    auth?.type === nextAuth?.type &&
+    auth?.clientId === nextAuth?.clientId &&
+    auth?.clientMetadataUrl === nextAuth?.clientMetadataUrl &&
+    auth?.clientSecretRef === nextAuth?.clientSecretRef &&
+    JSON.stringify([...new Set(auth?.scopes)].sort()) === JSON.stringify([...new Set(nextAuth?.scopes)].sort());
+};
+
 export const normalizeMCPServerTools = (
   server: Pick<MCPServer, 'id' | 'tools'>,
   tools: MCPTool[] = server.tools ?? []

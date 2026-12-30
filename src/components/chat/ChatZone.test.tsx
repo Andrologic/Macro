@@ -389,6 +389,7 @@ const markdownRendererContentMock = mock(
   (_content: string, _isStreaming: boolean) => undefined,
 );
 const scrollMagnetActiveValues: boolean[] = [];
+const detachForMessageJump = mock(() => undefined);
 let composerEditorValue = '';
 let messageEditEditorValue = '';
 let composerEditorSetTextCalls: string[] = [];
@@ -418,6 +419,7 @@ const hadInitialRequestAnimationFrame = Object.prototype.hasOwnProperty.call(
   'requestAnimationFrame',
 );
 const initialRequestAnimationFrame = globalThis.requestAnimationFrame;
+const initialCancelAnimationFrame = globalThis.cancelAnimationFrame;
 
 const resetNotifyMocks = () => {
   notifyInfoMock.mockClear();
@@ -490,6 +492,7 @@ const loadChatZoneModule = async (
       return {
         scrollContainerRef,
         separatorState: 'hidden',
+        detachForMessageJump,
       };
     },
   }));
@@ -944,6 +947,7 @@ const resetState = () => {
   composerEditorFocusCalls = 0;
   latestComposerProps = null;
   scrollMagnetActiveValues.length = 0;
+  detachForMessageJump.mockClear();
 };
 
 describe('ChatZone', () => {
@@ -1023,6 +1027,7 @@ describe('ChatZone', () => {
     html?: string;
     imageSource?: 'items' | 'files' | 'both';
     fileReaderFails?: boolean;
+    onDecode?: (finish: () => void) => void;
   } | ((file: File) => Promise<void>) = {}): Promise<Event> => {
     const attach = typeof optionsOrAttach === 'function' ? optionsOrAttach : undefined;
     const options = typeof optionsOrAttach === 'function' ? {} : optionsOrAttach;
@@ -1051,7 +1056,9 @@ describe('ChatZone', () => {
       onerror: ((event: Event | string) => void) | null = null;
 
       set src(_value: string) {
-        this.onload?.(new Event('load'));
+        const finish = () => this.onload?.(new Event('load'));
+        if (options.onDecode) options.onDecode(finish);
+        else finish();
       }
     }
 
@@ -1180,6 +1187,7 @@ describe('ChatZone', () => {
     if (!globalThis.requestAnimationFrame) {
       globalThis.requestAnimationFrame = (callback: FrameRequestCallback) =>
         setTimeout(() => callback(performance.now()), 0) as unknown as number;
+      globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
     }
 
     await loadChatZoneModule();
@@ -1214,11 +1222,62 @@ describe('ChatZone', () => {
     } else {
       Reflect.deleteProperty(globalThis, 'requestAnimationFrame');
     }
+    if (typeof initialCancelAnimationFrame === 'function') {
+      globalThis.cancelAnimationFrame = initialCancelAnimationFrame;
+    } else {
+      Reflect.deleteProperty(globalThis, 'cancelAnimationFrame');
+    }
     mock.restore();
   });
 
   afterAll(() => {
     mock.restore();
+  });
+
+  it('cancels the old bottom jump and lets a search result take priority in the new conversation', async () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextId = 0;
+    globalThis.requestAnimationFrame = (callback) => {
+      frames.set(++nextId, callback);
+      return nextId;
+    };
+    globalThis.cancelAnimationFrame = (id) => { frames.delete(id); };
+    const tick = async () => {
+      await act(async () => {
+        for (const [id, callback] of [...frames]) {
+          if (frames.delete(id)) callback(performance.now());
+        }
+      });
+    };
+    chatState.conversations = [buildConversation(), { ...buildConversation(), id: 'conv-2' }];
+    chatState.messages = [buildMessage({ id: 'result', conversation_id: 'conv-2' })];
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    const scrollTo = mock(() => undefined);
+    scrollContainerRef.current!.scrollTo = scrollTo;
+    await tick();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    const oldFrames = [...frames.values()];
+    expect(oldFrames.length).toBeGreaterThan(0);
+    await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-2' }); });
+    for (const callback of oldFrames) {
+      expect([...frames.values()]).not.toContain(callback);
+      callback(performance.now());
+    }
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    scrollTo.mockClear();
+    await tick();
+    expect(scrollTo).toHaveBeenCalledWith({ top: scrollContainerRef.current!.scrollHeight, behavior: 'auto' });
+    const center = mock(() => undefined);
+    requireContainer().querySelector<HTMLElement>('#chat-message-result')!.scrollIntoView = center;
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('macro:focus-message', { detail: { messageId: 'result' } }));
+    });
+    scrollTo.mockClear();
+    await tick();
+    await tick();
+    expect(center).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+    expect(detachForMessageJump).toHaveBeenCalledTimes(1);
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it('keeps AgSDL context removable, scoped to its blueprint, and includes it only on explicit send', async () => {
@@ -1743,6 +1802,60 @@ describe('ChatZone', () => {
     expect(getComposerEditor().value).toBe('Wait for my attachment');
     await clickSendButton();
     expect(chatState.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a conversation change during decoding and leaves both drafts without the image', async () => {
+    chatState = { ...chatState, conversations: [buildConversation(), { ...buildConversation(), id: 'conv-2' }] };
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    const decoding = createDeferred<() => void>();
+    await pasteComposerImage({ onDecode: decoding.resolve });
+    const finish = await decoding.promise;
+    await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-2' }); });
+    await act(async () => { finish(); });
+    expect(notifyErrorMock).toHaveBeenCalledTimes(1);
+    expect(notifyErrorMock).toHaveBeenCalledWith(en.chat.imageImportContextChanged);
+    expect(requireContainer().querySelector('img[alt="Pasted image"]')).toBeNull();
+    await act(async () => { useChatStore.setState({ selectedConversationId: 'conv-1' }); });
+    expect(requireContainer().querySelector('img[alt="Pasted image"]')).toBeNull();
+  });
+
+  it('warns on a second image paste and allows plain text while decoding the first image', async () => {
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    const decoding = createDeferred<() => void>();
+    await pasteComposerImage({ onDecode: decoding.resolve });
+    const finish = await decoding.promise;
+
+    const second = await pasteComposerImage({ text: 'Image caption' });
+    expect(second.defaultPrevented).toBe(true);
+    expect(notifyWarningMock).toHaveBeenCalledWith(en.chat.contextToolbox.importBusy);
+    const text = await pasteComposerText('Notes');
+    expect(text.defaultPrevented).toBe(false);
+    expect(notifyWarningMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => { finish(); });
+    expect(getComposerEditor().value).toBe('Notes');
+    expect(requireContainer().querySelectorAll('img[alt="Pasted image"]')).toHaveLength(1);
+  });
+
+  it('warns on a second drop while importing only the first file', async () => {
+    await act(async () => { requireRoot().render(<ChatZone />); });
+    await pasteComposerImage(async image => {
+      const notes = new File(['notes'], 'notes.txt', { type: 'text/plain' });
+      notes.arrayBuffer = mock(notes.arrayBuffer.bind(notes));
+      const drop = (file: File) => {
+        const event = new Event('drop', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'dataTransfer', { value: { files: [file], types: ['Files'] } });
+        getComposerEditor().dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+      };
+      await act(async () => {
+        drop(image);
+        drop(notes);
+      });
+      expect(notifyWarningMock).toHaveBeenCalledWith(en.chat.contextToolbox.importBusy);
+      expect(notes.arrayBuffer).not.toHaveBeenCalled();
+      expect(requireContainer().querySelectorAll('img[alt="Pasted image"]')).toHaveLength(1);
+    });
   });
 
   it('does not import either part of a mixed batch after switching conversations during reading', async () => {
@@ -3239,6 +3352,7 @@ describe('ChatZone', () => {
     await clickSendButton();
 
     expect(chatState.editMessage).toHaveBeenCalledWith('msg-user-1', 'Edited image message', {
+      previousImages: [image],
       skipAgentCodeReplayCheck: undefined,
       contextRefs: [], hiddenContext: undefined, providerInputItems: undefined, replaceStructuredFields: true,
     });

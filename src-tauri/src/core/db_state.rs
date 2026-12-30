@@ -61,10 +61,24 @@ impl DbReady {
     }
 }
 
+// Recovery may start native runs before the first Ready publication. The
+// absence of a published pool alone is therefore not evidence of an idle host.
+#[derive(Debug, PartialEq, Eq)]
+enum EngineAdmission {
+    BeforeRecovery,
+    MayOwnWork,
+    ClosedBeforeRecovery,
+}
+
+pub(crate) enum ShutdownStep {
+    Snapshot,
+    Prepare,
+}
+
 #[derive(Clone, Debug)]
 pub struct DbPool {
     state: watch::Sender<DbInitializationState>,
-    source_gate: Arc<RwLock<()>>,
+    source_gate: Arc<RwLock<EngineAdmission>>,
     // Revocation stops new work but must not forget work from that generation.
     last_published: Arc<RwLock<Option<DbReady>>>,
     #[cfg(test)]
@@ -76,7 +90,7 @@ impl Default for DbPool {
         let (state, _) = watch::channel(DbInitializationState::Initializing);
         Self {
             state,
-            source_gate: Arc::new(RwLock::new(())),
+            source_gate: Arc::new(RwLock::new(EngineAdmission::BeforeRecovery)),
             last_published: Arc::new(RwLock::new(None)),
             #[cfg(test)]
             opening_cleanup_started: None,
@@ -85,13 +99,31 @@ impl Default for DbPool {
 }
 
 impl DbPool {
+    #[cfg(test)]
     pub async fn set_initializing(&self) {
         let _gate = self.source_gate.write().await;
         self.state.send_replace(DbInitializationState::Initializing);
     }
 
+    pub(crate) async fn begin_retry(&self) -> CommandResult<bool> {
+        let gate = self.source_gate.write().await;
+        if *gate == EngineAdmission::ClosedBeforeRecovery {
+            return Err(command_error("APP_SHUTDOWN_PENDING"));
+        }
+        // Never race startup recovery or another retry with a second opening.
+        if !matches!(*self.state.borrow(), DbInitializationState::Failed(_)) {
+            return Ok(false);
+        }
+        self.state.send_replace(DbInitializationState::Initializing);
+        Ok(true)
+    }
+
     pub async fn set_ready(&self, pool: SqlitePool) -> CommandResult<()> {
-        let _gate = self.source_gate.write().await;
+        let mut gate = self.source_gate.write().await;
+        if *gate == EngineAdmission::ClosedBeforeRecovery {
+            return Err(command_error("APP_SHUTDOWN_PENDING"));
+        }
+        *gate = EngineAdmission::MayOwnWork;
         if let Some(previous) = self.last_published.read().await.clone() {
             if previous.chat_work.load(Ordering::Acquire) != 0 {
                 return Err(command_error("chat_admission_generation_busy"));
@@ -136,9 +168,37 @@ impl DbPool {
     }
 
     pub async fn set_failed(&self, message: impl Into<String>) {
+        let mut gate = self.source_gate.write().await;
+        if *gate != EngineAdmission::ClosedBeforeRecovery {
+            *gate = EngineAdmission::MayOwnWork;
+        }
+        self.state
+            .send_replace(DbInitializationState::Failed(message.into()));
+    }
+
+    /// Only for failure of init_db itself, before the pool reaches recovery.
+    /// A later failed retry cannot erase an earlier admission.
+    pub(crate) async fn set_open_failed(&self, message: impl Into<String>) {
         let _gate = self.source_gate.write().await;
         self.state
             .send_replace(DbInitializationState::Failed(message.into()));
+    }
+
+    pub(crate) fn allow_shutdown_before_recovery(&self, step: ShutdownStep) -> bool {
+        // A timed-out opening may still hold this gate. Never wait beyond
+        // the initialization deadline or infer idleness during a transition.
+        let Ok(mut gate) = self.source_gate.try_write() else {
+            return false;
+        };
+        if *gate == EngineAdmission::MayOwnWork
+            || !matches!(*self.state.borrow(), DbInitializationState::Failed(_))
+        {
+            return false;
+        }
+        if matches!(step, ShutdownStep::Prepare) {
+            *gate = EngineAdmission::ClosedBeforeRecovery;
+        }
+        true
     }
 
     pub fn current(&self) -> DbInitializationState {
@@ -233,7 +293,7 @@ mod tests {
 /// cleanup finishes before either lifetime permit is released.
 pub(crate) struct DbSourceGuard {
     pub ready: DbReady,
-    _gate: OwnedRwLockReadGuard<()>,
+    _gate: OwnedRwLockReadGuard<EngineAdmission>,
 }
 
 #[cfg(test)]

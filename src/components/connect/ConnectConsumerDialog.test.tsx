@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { ConsumerReader } from '../../services/macroPilot/consumerReader';
+import { PilotClientError } from '../../services/macroPilot/clientError';
 import en from '../../i18n/locales/en.json';
 import { createConnectConsumerFixture } from '../../../dev/fixtures/connectConsumer';
 mock.module('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, options?: Record<string, string>) => {
@@ -22,11 +24,95 @@ async function mount(options: Parameters<typeof createConnectConsumerFixture>[0]
   await settle(() => document.querySelectorAll('option').length === 4); return { fixture, close };
 }
 function button(text: string) { return [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === text)!; }
-async function add(id: string) {
+async function selectComputer(id: string) {
   await act(async () => { const select = document.querySelector<HTMLSelectElement>('select[aria-label="Choose a computer"]')!; select.value = id; select.dispatchEvent(new Event('change', { bubbles: true })); });
-  await act(async () => button('Add computer').click()); await settle(() => Boolean(button(id === 'instance:alpha' ? 'Alpha Chat 1' : 'Beta Chat 1')) || document.body.textContent!.includes(id === 'instance:alpha' ? 'Alpha Chat 1' : 'Beta Chat 1'));
+  await act(async () => button('Add computer').click());
+}
+async function add(id: string) {
+  await selectComputer(id);
+  await settle(() => Boolean(button(id === 'instance:alpha' ? 'Alpha Chat 1' : 'Beta Chat 1')) || document.body.textContent!.includes(id === 'instance:alpha' ? 'Alpha Chat 1' : 'Beta Chat 1'));
 }
 describe('Connect reader DOM', () => {
+  it('retries the first read without a cursor and preserves the cursor after a failed next page', async () => {
+    const { fixture } = await mount();
+    // Fail individual reads while keeping the panel connected and ready.
+    const owner = fixture.owner()!;
+    const acquire = owner.acquire.bind(owner);
+    let failNextRead: () => void;
+    spyOn(owner, 'acquire').mockImplementationOnce((...args) => {
+      const lease = acquire(...args);
+      const read = spyOn(lease, 'read');
+      failNextRead = () => read.mockRejectedValueOnce(new PilotClientError('validation_failed'));
+      failNextRead();
+      return lease;
+    });
+    await selectComputer('instance:alpha');
+    await settle(() => Boolean(button(en.common.retry)));
+    expect(Boolean(button(en.settings.connectReader.first))).toBe(false);
+    await act(async () => button(en.common.retry).click());
+    await settle(() => Boolean(button('Next page')));
+    failNextRead!();
+    await act(async () => button('Next page').click());
+    await settle(() => Boolean(button(en.common.retry)));
+    expect(button(en.settings.connectReader.first)).toBeDefined();
+    expect(document.body.textContent).toContain('Alpha Chat 1');
+    await act(async () => button(en.common.retry).click());
+    await settle(() => document.body.textContent!.includes('Alpha Chat 51'));
+  });
+
+  it('retries the same anchored window until latest messages are explicitly requested', async () => {
+    const { fixture } = await mount();
+    await add('instance:alpha');
+    const owner = fixture.owner()!;
+    const acquire = owner.acquire.bind(owner);
+    let failRead: () => void;
+    let lastBody: () => unknown;
+    spyOn(owner, 'acquire').mockImplementationOnce((...args) => {
+      const lease = acquire(...args);
+      const read = spyOn(lease, 'read');
+      lastBody = () => read.mock.calls.at(-1)?.[1];
+      failRead = () => read.mockRejectedValueOnce(new PilotClientError('validation_failed'));
+      return lease;
+    });
+    const labels = en.settings.connectReader;
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Alpha Chat 1'))!.click());
+    for (let i = 1; i < 10; i++) {
+      await settle(() => button(labels.older)?.disabled === false);
+      await act(async () => button(labels.older).click());
+    }
+    await settle(() => Boolean(button(labels.anchor)));
+    failRead!();
+    await act(async () => button(labels.anchor).click());
+    await settle(() => Boolean(button(en.common.retry)));
+    const failed = lastBody!();
+    expect(failed).toMatchObject({ direction: 'backward', message_id: expect.any(String) });
+    expect(button(labels.latest)).toBeDefined();
+    await act(async () => button(en.common.retry).click());
+    await settle(() => Boolean(button(labels.older)));
+    expect(lastBody!()).toEqual(failed);
+    await act(async () => button(labels.latest).click());
+    expect(lastBody!()).not.toHaveProperty('message_id');
+    await settle(() => Boolean(button(labels.older)));
+    expect(document.body.textContent).not.toContain(labels.newCapture);
+  });
+
+  it('replaces a selection error with the verification error and clears it on success', async () => {
+    const { fixture } = await mount();
+    const errors = en.settings.connectReader.errors;
+    const open = spyOn(ConsumerReader.prototype, 'open').mockImplementationOnce(() => { throw new PilotClientError('conflict'); });
+    try { await selectComputer('instance:alpha'); } finally { open.mockRestore(); }
+    expect(document.body.textContent).toContain(errors.conflict);
+    fixture.directoryRead(async () => { throw new PilotClientError('validation_failed'); });
+    await act(async () => button('Verify computers').click());
+    await settle(() => document.body.textContent!.includes(errors.validation_failed));
+    expect(document.body.textContent).not.toContain(errors.conflict);
+    fixture.directoryRead(undefined);
+    await act(async () => button('Verify computers').click());
+    await settle(() => document.querySelectorAll('option').length === 4);
+    expect(document.body.textContent).not.toContain(errors.validation_failed);
+    expect(document.body.textContent).not.toContain(errors.conflict);
+  });
+
   it('creates no owner before opening the real launcher and releases it when closing', async () => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
     const fixture = createConnectConsumerFixture(), createPorts = mock(() => fixture.ports);

@@ -58,12 +58,12 @@ const mount = async (onShow?: (view: string) => void, onClose = () => {}, launch
 };
 const primary = () => document.querySelector<HTMLButtonElement>('[role="dialog"] footer button.is-primary')!;
 
-it("numbers the version it will create and checks the system without writing, while the note stays editable", async () => {
+it("checks the system without writing, while the note stays editable", async () => {
   const gate = Promise.withResolvers<ProjectView>();
   validation = () => gate.promise;
   open(modern, projectViewFixture(modern));
   await mount();
-  expect(dialogText()).toContain("Save version 3");
+  expect(primary().textContent).toBe("Save version");
   expect(document.querySelector('[role="status"]')?.textContent).toContain("Checking the blueprint…");
   expect(primary().disabled).toBe(true);
   expect(primary().title).toBe("Check in progress…");
@@ -143,7 +143,7 @@ it("tells an older-format system it will be converted, without a dry run for it"
   open(legacy);
   await mount();
   expect(dialogText()).toContain("This blueprint is in an older format");
-  expect(dialogText()).toContain("Macro will update it to create version 3.");
+  expect(dialogText()).not.toMatch(/version (?:\d+|\{\{number\}\})/i);
   expect(dialogText()).toContain("The draft is converted at the same time");
   expect(document.querySelector('[role="dialog"] details')?.textContent).toContain("AgSDL 0.3.0 → 0.4.0.");
   expect(calls).toEqual([]);
@@ -171,10 +171,21 @@ it("expresses a refused conversion in terms of items and keeps the note for anot
   expect(success).not.toHaveBeenCalled();
 });
 
-it("saves with the note, announces the number Macro really assigned and closes", async () => {
+it("does not predict version 1 when the version list failed to load", async () => {
   open(modern, projectViewFixture(modern));
+  useArchitectLibraryStore.setState({ versions: { status: "error" } });
+  await mount();
+  expect(document.querySelector('[role="dialog"] header strong')?.textContent).toBe("Save version");
+  expect(primary().textContent).toBe("Save version");
+});
+
+it("announces version 3 only after saving when version 2 was deleted", async () => {
+  open(modern, projectViewFixture(modern));
+  useArchitectLibraryStore.setState({ versions: { status: "ready", value: [{ blueprintId: "bp", number: 1, revision: 0, note: null }] } });
   let closed = 0;
   await mount(undefined, () => { closed++; });
+  expect(dialogText()).not.toMatch(/version \d+/i);
+  expect(success).not.toHaveBeenCalled();
   await fillField(document.querySelector("textarea")!, "  Added the reviewer  ");
   await click(primary());
   await flush();
@@ -187,7 +198,8 @@ it("offers only the requested action when starting a changed draft", async () =>
   open(modern, projectViewFixture(modern));
   await mount(undefined, undefined, true);
   expect(dialogText()).toContain("Prepare launch");
-  expect(dialogText()).toContain("Version 3");
+  expect(dialogText()).toContain("Revue de code");
+  expect(dialogText()).not.toMatch(/version \d+/i);
   expect(primary().textContent).toBe("Save version and continue");
   expect(document.querySelectorAll("footer button")).toHaveLength(2);
   expect(document.querySelector("textarea")).toBeNull();

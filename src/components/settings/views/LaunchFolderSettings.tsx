@@ -6,7 +6,7 @@ import { useLaunchFolder } from "./useLaunchFolder";
 export function LaunchFolderSettings() {
   const { t } = useAgsdlTranslation();
   const { t: translate } = useTranslation();
-  const { folder, busy, failed, changeFolder } = useLaunchFolder();
+  const { folder, busy, failed, retryRead, changeFolder } = useLaunchFolder();
 
   return <section className="flex flex-wrap items-center justify-between gap-3 py-3">
     <div className="min-w-0 flex-1 basis-64 space-y-1">
@@ -15,6 +15,9 @@ export function LaunchFolderSettings() {
       {failed && <p role="alert" className="text-xs text-destructive">{t("agsdl.launch.automaticFolderError")}</p>}
     </div>
     <div className="flex flex-wrap gap-2">
+      {failed && !folder && <Button size="sm" variant="secondary" disabled={busy} onClick={retryRead}>
+        {translate("common.retry")}
+      </Button>}
       <Button size="sm" variant="secondary" title={t("agsdl.launch.automaticFolderHelp")} disabled={busy || (!folder && !failed)} onClick={() => void changeFolder(false)}>
         {translate("common.edit")}
       </Button>

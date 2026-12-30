@@ -715,18 +715,18 @@ fn wsl_status_label(code: char) -> String {
 }
 
 fn parse_wsl_branch_line(line: &str) -> String {
-    let value = line.strip_prefix("## ").unwrap_or(line).trim();
+    let value = line.strip_prefix("## ").unwrap_or(line).trim_ascii();
     if let Some(branch) = value.strip_prefix("No commits yet on ") {
-        return branch.trim().to_string();
+        return branch.to_string();
     }
-    if value.starts_with("HEAD ") || value.starts_with("HEAD(") || value == "HEAD" {
+    if value.starts_with("HEAD ") || value == "HEAD" {
         return "DETACHED".to_string();
     }
     value
         .split("...")
         .next()
         .unwrap_or(value)
-        .split_whitespace()
+        .split_ascii_whitespace()
         .next()
         .unwrap_or("DETACHED")
         .to_string()
@@ -894,26 +894,32 @@ async fn wsl_head_commit(repo_path: &WslProjectPath) -> Result<Option<GitCommitD
     Ok(commit)
 }
 
+const WSL_STATUS_ARGS: [&str; 5] = [
+    "status",
+    "--porcelain=v1",
+    "-z",
+    "--branch",
+    "--untracked-files=all",
+];
+
+impl ParsedWslPorcelainStatus {
+    fn is_clean(&self) -> bool {
+        self.staged_files.is_empty()
+            && self.unstaged_files.is_empty()
+            && self.untracked_files.is_empty()
+            && self.conflicted_files.is_empty()
+    }
+}
+
 pub(crate) async fn build_wsl_git_status(repo_path: &WslProjectPath) -> Result<GitStatusDto> {
     let status_output = run_wsl_git_checked(
         repo_path,
-        &[
-            "status".to_string(),
-            "--porcelain=v1".to_string(),
-            "-z".to_string(),
-            "--branch".to_string(),
-        ],
+        &WSL_STATUS_ARGS.map(str::to_owned),
         WSL_GIT_TIMEOUT,
         "git status WSL failed",
     )
     .await?;
     let parsed_status = parse_wsl_porcelain_v1_z(&status_output.stdout);
-    let branch = parsed_status.branch;
-    let staged_files = parsed_status.staged_files;
-    let unstaged_files = parsed_status.unstaged_files;
-    let untracked_files = parsed_status.untracked_files;
-    let conflicted_files = parsed_status.conflicted_files;
-
     let head_commit = wsl_head_commit(repo_path).await?;
     let has_origin = run_wsl_git_allow_failure(
         repo_path,
@@ -979,19 +985,15 @@ pub(crate) async fn build_wsl_git_status(repo_path: &WslProjectPath) -> Result<G
     .await?
     .status
     .success();
-    let is_clean = !merge_in_progress
-        && staged_files.is_empty()
-        && unstaged_files.is_empty()
-        && untracked_files.is_empty()
-        && conflicted_files.is_empty();
+    let is_clean = !merge_in_progress && parsed_status.is_clean();
 
     Ok(GitStatusDto {
-        branch,
+        branch: parsed_status.branch,
         head_commit,
-        staged_files,
-        unstaged_files,
-        untracked_files,
-        conflicted_files,
+        staged_files: parsed_status.staged_files,
+        unstaged_files: parsed_status.unstaged_files,
+        untracked_files: parsed_status.untracked_files,
+        conflicted_files: parsed_status.conflicted_files,
         merge_in_progress,
         is_clean,
         has_origin,
@@ -5885,6 +5887,57 @@ pub(crate) fn git_tree_revision(repo: &Repository, branch: Option<&str>) -> Resu
 #[cfg(test)]
 mod read_reference_tests {
     use super::*;
+
+    #[test]
+    fn wsl_status_distinguishes_head_named_branches_from_detached_head() {
+        for (line, expected) in [
+            ("## HEAD(test)", "HEAD(test)"),
+            ("## HEAD(test)...origin/HEAD(test) [ahead 1]", "HEAD(test)"),
+            ("## HEAD (no branch)", "DETACHED"),
+            ("## HEAD", "DETACHED"),
+        ] {
+            assert_eq!(parse_wsl_branch_line(line), expected, "{line}");
+        }
+    }
+
+    #[test]
+    fn wsl_status_preserves_unicode_spaces_in_branch_names() {
+        let branch = "\u{2003}feature\u{a0}test\u{202f}";
+        for line in [
+            format!("## {branch}"),
+            format!("## {branch}...origin/main [ahead 1]"),
+            format!("## No commits yet on {branch}"),
+        ] {
+            assert_eq!(parse_wsl_branch_line(&line), branch);
+        }
+    }
+
+    #[test]
+    fn wsl_status_reports_nested_untracked_files_even_when_hidden_by_config() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        Repository::init(root).unwrap();
+        std::fs::create_dir(root.join("nested")).unwrap();
+        for name in ["one", "two"] {
+            std::fs::write(root.join("nested").join(name), b"new").unwrap();
+        }
+
+        let output = crate::core::process::background_command("git")
+            .current_dir(root)
+            .args(["-c", "status.showUntrackedFiles=no"])
+            .args(WSL_STATUS_ARGS)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{:?}", output.stderr);
+        let status = parse_wsl_porcelain_v1_z(&output.stdout);
+        assert!(!status.is_clean());
+        let paths: Vec<_> = status
+            .untracked_files
+            .iter()
+            .map(|file| file.path.as_str())
+            .collect();
+        assert_eq!(paths, ["nested/one", "nested/two"]);
+    }
 
     #[test]
     fn detached_head_and_a_branch_named_detached_resolve_independently() {

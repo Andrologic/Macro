@@ -134,13 +134,14 @@ function main() {
     }
   }
 
-  const releaseTags = pushes
-    .filter((entry) => entry.localRef?.startsWith('refs/tags/v'))
-    .map((entry) => entry.localRef.slice('refs/tags/'.length));
-  if (releaseTags.length > 0) {
-    for (const tag of releaseTags) {
-      run(process.execPath, ['dev/release/preflight.mjs', '--tag', tag]);
+  const releaseTags = pushes.filter((entry) => entry.remoteRef.startsWith('refs/tags/v'));
+  for (const { localRef, remoteRef } of releaseTags) {
+    if (localRef !== remoteRef) {
+      throw new Error(`Release destination ${remoteRef} requires the identical local tag, received ${localRef}.`);
     }
+  }
+  for (const { remoteRef } of releaseTags) {
+    run(process.execPath, ['dev/release/preflight.mjs', '--tag', remoteRef.slice('refs/tags/'.length)]);
   }
 
   if (branchPushes.length === 0) {

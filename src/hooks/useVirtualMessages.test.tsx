@@ -9,8 +9,10 @@ let host: HTMLDivElement | null = null;
 let result: UseVirtualListResult<Row>;
 const originalHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
 
+const getItemKey = (row: Row) => row.id;
+
 function Harness({ rows, viewport = 600 }: { rows: Row[]; viewport?: number }) {
-  const list = useVirtualMessages(rows, { getItemKey: (row) => row.id, estimateSize: 100, gap: 16 });
+  const list = useVirtualMessages(rows, { getItemKey, estimateSize: 100, gap: 16 });
   const { parentRef, virtualItems, measureElement } = list;
   useLayoutEffect(() => { result = list; }, [list]);
   useLayoutEffect(() => {
@@ -45,6 +47,20 @@ afterEach(async () => {
 });
 
 describe('useVirtualMessages with the real virtualizer', () => {
+  it('limits key reads to the mounted window on an unchanged render', async () => {
+    let reads = 0;
+    const rows = Array.from({ length: 10_000 }, (_, i) => ({
+      get id() { reads += 1; return `row-${i}`; },
+      height: 100,
+    }));
+    await render(rows);
+    reads = 0;
+    await render(rows);
+    const mounted = host!.querySelectorAll('[data-index]').length;
+    expect(mounted).toBeGreaterThan(0);
+    expect(reads).toBeLessThanOrEqual(mounted * 5);
+  });
+
   it('keeps measured heights and DOM identity across insertion and removal', async () => {
     const a = { id: 'a', height: 80 };
     const b = { id: 'b', height: 170 };

@@ -174,7 +174,6 @@ setToastBatchExpiryHandler((toastIds) => {
 });
 
 const dismissAllVisibleToasts = (): void => {
-  cancelPendingDesktopDeliveries();
   templatedDelivery.dismiss();
   clearToastBatch();
   sonnerToast.dismiss();
@@ -880,6 +879,7 @@ const emitTemplatedToastChannel = (
           title={payload.title}
           description={payload.description}
           actions={payload.actions ?? []}
+          showDismissButton={payload.closeButton !== false}
         />
       ) : (
         <InformationalNotificationToastBody
@@ -1000,12 +1000,12 @@ export const toast = Object.assign(
       return sonnerToast.promise(promiseInput, data as never);
     },
     dismiss: ((toastId?: ToastId) => {
+      cancelPendingDesktopDeliveries(toastId);
       if (toastId === undefined) {
         dismissAllVisibleToasts();
         return;
       }
 
-      cancelPendingDesktopDeliveries(toastId);
       templatedDelivery.dismiss(toastId);
       unregisterToastFromBatch(toastId);
       return sonnerToast.dismiss(toastId);

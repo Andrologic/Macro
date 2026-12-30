@@ -4,6 +4,7 @@ import React,{ useEffect,useMemo,useState } from "react";
 import { reviewDesignChanges } from "../../services/agsdl/designReview";
 import { diagnosticOwner030,localizeDiagnostics,type LocalizedDiagnostic } from "../../services/agsdl/diagnostics";
 import { projectSystemOverview } from "../../services/agsdl/systemOverview";
+import type { ViewerEdge } from "../../services/agsdl/graphLayout";
 import { graphBlockPerformer } from "../../services/agsdl/graphPresentation";
 import { linearStepPosition030 } from "../../services/agsdl/viewer030";
 import {
@@ -38,8 +39,20 @@ import { ArchitectLaunchPreview } from "../architect/ArchitectLaunchPreview";
 import { projectInventory } from "../../services/agsdl/projectInventory";
 import { projectSettings } from "../../stores/agsdl/projectEdits";
 
+type InspectorSelection = { key: string; path: string; card?: ViewerCard; expandedEdge?: ViewerEdge };
+
 /** Which projection of a project the canvas area shows. The flow is the graph; the lists show its parts; launch holds what is asked at launch. */
 export type AgsdlEditorView = "flow" | "agents" | "skills" | "tools" | "launch";
+
+export function diagnosticCountByPath(diagnostics: Pick<LocalizedDiagnostic, "targets">[]) {
+  const counts = new Map<string, number>();
+  for (const issue of diagnostics) {
+    for (const path of new Set(issue.targets)) {
+      counts.set(path, (counts.get(path) ?? 0) + 1);
+    }
+  }
+  return (path: string) => counts.get(path) ?? 0;
+}
 
 // Chat and focused component edits share the same versioned document store.
 export const AgsdlEditor: React.FC<{
@@ -64,7 +77,7 @@ export const AgsdlEditor: React.FC<{
   const [attaching, setAttaching] = useState(false);
   const [diagnosticError, setDiagnosticError] = useState("");
   const [focusedGraph, setFocusedGraph] = useState<string>();
-  const [selection, setSelection] = useState<{ key: string; path: string; card?: ViewerCard; trail?: Array<{ key: string; path: string; card?: ViewerCard }> }>();
+  const [selection, setSelection] = useState<InspectorSelection & { trail?: InspectorSelection[] }>();
   useEffect(() => {
     let active = true;
     useAgsdlStore
@@ -139,24 +152,28 @@ export const AgsdlEditor: React.FC<{
     } catch (error) { setDiagnosticError(agsdlErrorText(error, t)); }
     finally { setAttaching(false); }
   };
-  const cards = useMemo(() => system.cards.map(card => ({ ...card, issueCount: diagnostics.filter(issue => issue.targets.includes(card.path)).length,
-    ...(typeof card.details.agentName === "string" && hiddenAgents.includes(card.details.agentName) ? { hiddenInOperate: true } : {}) })), [system.cards, diagnostics, hiddenAgents]);
-  const selectedEdge = system.edges.find(edge => edge.id === selected);
+  const issueCountFor = useMemo(() => diagnosticCountByPath(diagnostics), [diagnostics]);
+  const cards = useMemo(() => system.cards.map(card => ({ ...card, issueCount: issueCountFor(card.path),
+    ...(typeof card.details.agentName === "string" && hiddenAgents.includes(card.details.agentName) ? { hiddenInOperate: true } : {}) })), [system.cards, issueCountFor, hiddenAgents]);
+  const edge = (selection?.key === key ? selection.expandedEdge : undefined) ?? system.edges.find(item => item.id === selected);
+  const edgeSource = edge && (cards.find(card => card.path === edge.source) ?? allCards.find(card => card.path === edge.source));
+  const edgeTarget = edge && (cards.find(card => card.path === edge.target) ?? allCards.find(card => card.path === edge.target));
+  const selectedEdge = edge && edgeSource && edgeTarget ? { ...edge, sourceCard: edgeSource, targetCard: edgeTarget } : undefined;
   const currentCard = cards.find(item => item.path === selected) ?? allCards.find(item => item.path === selected);
   // Keep an open form alive if an agent removes its component. Its captured
   // version will reject saving; the user's text remains available to copy.
   const snapshotCard = selection?.key === key ? selection.card : undefined;
-  const routeCardFor = (edge: typeof selectedEdge): ViewerCard | undefined => edge?.route030 ? { path: edge.id, id: edge.id, title: edge.label, kind: "Route", mission: "", unresolved: false, inputs: [], outputs: [], branches: [], details: { contract: document?.contract }, edition030: { sourceJson: edge.route030.valueJson ?? "", routes: [edge.route030] } } : undefined;
+  const routeCardFor = (edge: ViewerEdge | undefined): ViewerCard | undefined => edge?.route030 ? { path: edge.id, id: edge.id, title: edge.label, kind: "Route", mission: "", unresolved: false, inputs: [], outputs: [], branches: [], details: { contract: document?.contract }, edition030: { sourceJson: edge.route030.valueJson ?? "", routes: [edge.route030] } } : undefined;
   const routeCard = routeCardFor(selectedEdge);
   const selectedCard = snapshotCard && (!currentCard || currentCard.id !== snapshotCard.id) ? snapshotCard : currentCard;
   const selectedGraph = selectedCard?.edition030 && graphForStep(selectedCard.path);
-  const select = (path: string) => {
+  const select = (path: string, expandedEdge?: ViewerEdge) => {
     setDiagnosticError("");
-    const card = cards.find(item => item.path === path) ?? allCards.find(item => item.path === path) ?? routeCardFor(system.edges.find(edge => edge.id === path));
+    const card = cards.find(item => item.path === path) ?? allCards.find(item => item.path === path) ?? routeCardFor(expandedEdge ?? system.edges.find(edge => edge.id === path));
     setSelection(current => !path ? undefined : {
-      key, path, card,
+      key, path, card, expandedEdge,
       trail: current?.key === key && current.path && current.path !== path
-        ? [...(current.trail ?? []), { key, path: current.path, card: current.card }].slice(-20)
+        ? [...(current.trail ?? []), { key, path: current.path, card: current.card, expandedEdge: current.expandedEdge }].slice(-20)
         : current?.key === key ? current.trail : [],
     });
   };
@@ -307,6 +324,8 @@ export const AgsdlEditor: React.FC<{
     </>
   );
   const conflict = session?.draftConflict;
+  const canSaveComponent = !readOnly && !attaching && (!project || !!project.saved.projection)
+    && (selectedCard === currentCard || !!routeCard || selectedCard?.kind === "Route");
   const conflictTarget = target.number === undefined ? target : undefined;
   const savedDraft = conflict?.saved;
   const canvasError = error || (session?.error && agsdlErrorText(session.error, t));
@@ -455,18 +474,20 @@ export const AgsdlEditor: React.FC<{
               const title = nodeTitle(item);
               return { title, performer: graphBlockPerformer(item, title, document.declarations), kind: item.kind, open: () => select(path) };
             }}
-            card={selectedCard ?? routeCard} canEdit={!readOnly && (!project || !session.dirty && !!project.saved.projection) && !attaching && (selectedCard === currentCard || !!routeCard || selectedCard?.kind === "Route")} target={target}
+            card={selectedCard ?? routeCard} target={target}
+            canEdit={canSaveComponent && (!project || !session.dirty)}
+            canRetrySave={canSaveComponent}
             onBack={previousSelection ? goBack : undefined}
             onAttach={canAttach && !attaching && ((selectedCard && selectedCard === currentCard) || selectedEdge) ? () => attachContext(selectedEdge
-              ? { path: selectedEdge.route030?.path ?? selectedEdge.source, relatedPaths: [selectedEdge.source, selectedEdge.target], title: `${selectedEdge.label}: ${nodeTitle(cards.find(card => card.path === selectedEdge.source)!)} → ${nodeTitle(cards.find(card => card.path === selectedEdge.target)!)}` }
+              ? { path: selectedEdge.route030?.path ?? selectedEdge.source, relatedPaths: [selectedEdge.source, selectedEdge.target], title: `${selectedEdge.label}: ${nodeTitle(selectedEdge.sourceCard)} → ${nodeTitle(selectedEdge.targetCard)}` }
               : selectedCard ? { path: selectedCard.edition030?.ownerPath ?? selectedCard.path, title: nodeTitle(selectedCard) }
               : { path: "", title: document.title }) : undefined}
             onClose={() => { setSelection(undefined); setDiagnosticError(""); }}>
             <section className="agsdl-inspector" aria-label={t("agsdl.properties")}>
               {diagnosticError && <p role="alert" className="agsdl-unresolved">{diagnosticError}</p>}
               {selectedEdge ? <WorkflowEdgeSummary connection={selectedEdge}
-                sourceTitle={nodeTitle(cards.find(card => card.path === selectedEdge.source)!)}
-                targetTitle={nodeTitle(cards.find(card => card.path === selectedEdge.target)!)}
+                sourceTitle={nodeTitle(selectedEdge.sourceCard)}
+                targetTitle={nodeTitle(selectedEdge.targetCard)}
                 onSource={() => select(selectedEdge.source)} onTarget={() => select(selectedEdge.target)} /> : selectedCard ? inspect(selectedCard) : null}
             </section>
           </ComponentDetailsDialog>}

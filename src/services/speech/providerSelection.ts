@@ -4,7 +4,17 @@ import type { SpeechProviderConfig } from '../../types';
 export const speechProviderNeedsKey = (provider: SpeechProviderConfig) =>
   !provider.isLocal && !provider.hasStoredApiKey && !isMacroAiSpeechProvider(provider.id);
 
-export const maxSpeechDuration = (id: string | null) => isMacroAiSpeechProvider(id) ? 120 : 600;
+const MAX_DURATION_SECONDS = 600;
+
+export const maxSpeechDuration = (id: string | null) => isMacroAiSpeechProvider(id) ? 120 : MAX_DURATION_SECONDS;
+
+export const resolveSpeechDuration = (id: string | null, seconds: number) => {
+  const preferredDurationSeconds = Math.min(MAX_DURATION_SECONDS, Math.max(10, Math.round(seconds)));
+  return {
+    preferredDurationSeconds,
+    maxDurationSeconds: Math.min(maxSpeechDuration(id), preferredDurationSeconds),
+  };
+};
 
 export const resolveSpeechProviderSelection = (
   providers: readonly SpeechProviderConfig[],

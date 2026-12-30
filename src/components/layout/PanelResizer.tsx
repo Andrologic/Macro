@@ -114,6 +114,7 @@ export function PanelResizer({
     document.addEventListener('mouseup', handleMouseUp);
     document.addEventListener('touchend', handleMouseUp);
     document.addEventListener('touchcancel', handleMouseUp);
+    window.addEventListener('blur', handleMouseUp);
 
     return () => {
       document.removeEventListener('mousemove', handleMouseMove);
@@ -121,6 +122,7 @@ export function PanelResizer({
       document.removeEventListener('mouseup', handleMouseUp);
       document.removeEventListener('touchend', handleMouseUp);
       document.removeEventListener('touchcancel', handleMouseUp);
+      window.removeEventListener('blur', handleMouseUp);
       if (isDraggingRef.current) {
         isDraggingRef.current = false;
         restoreBodyStyles();

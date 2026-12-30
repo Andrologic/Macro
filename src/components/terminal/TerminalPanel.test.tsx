@@ -241,7 +241,7 @@ describe('TerminalPanel', () => {
     );
   });
 
-  it('opens terminal search with Ctrl-F while the terminal panel has focus', async () => {
+  it('opens search with Ctrl-F and reselects the query via Ctrl-F, Cmd-F or the toolbar', async () => {
     await act(async () => {
       root?.render(<TerminalPanel tabId="terminal-tab-1" toolbar={toolbar} />);
       await flushRender();
@@ -255,6 +255,25 @@ describe('TerminalPanel', () => {
       await flushRender();
     });
 
-    expect(container?.querySelector<HTMLInputElement>('input[placeholder="Search terminal"]')).not.toBeNull();
+    const input = container!.querySelector<HTMLInputElement>('input[placeholder="Search terminal"]')!;
+    await act(async () => {
+      setInputValue(input, 'vite');
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    });
+
+    const searchButton = toolbar.querySelector<HTMLButtonElement>('button[aria-label="Search terminal"]')!;
+    for (const trigger of [
+      () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true })),
+      () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true })),
+      () => searchButton.click(),
+    ]) {
+      input.setSelectionRange(2, 2);
+      viewport!.focus();
+      act(() => { trigger(); });
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe('vite');
+      expect(input.selectionStart).toBe(0);
+      expect(input.selectionEnd).toBe(input.value.length);
+    }
   });
 });

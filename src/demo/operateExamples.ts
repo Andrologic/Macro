@@ -478,9 +478,11 @@ export function createDemoOperateExamples(
   const folderSetting = () => ({ path: customFolder ?? defaultFolder, custom: customFolder !== null });
   const prepare = (key: VersionKey, configuration: LaunchConfiguration | null, automatic = false) =>
     launchPreview(key, version(key), configuration, automatic ? folderSetting().path : undefined);
-  function checkedLaunch(launch: LaunchRequest, automatic = false) {
-    const preview = prepare(launch.version, launch.configuration, automatic);
+  function checkedLaunch(launch: LaunchRequest) {
+    const preview = prepare(launch.version, launch.configuration, true);
     if (preview.blockers.length) return fail('WORKING_FOLDER_UNAVAILABLE', 'Choisis un dossier de travail.');
+    if (!preview.configuration.workingFolder && launch.expectedAutomaticWorkingFolder !== preview.automaticWorkingFolder)
+      return fail('WORKING_FOLDER_CHANGED', 'Le dossier automatique a changé. Vérifie le lancement.');
     const fields = preview.launchFields;
     if (fields && !parseLaunchValues(fields, new Map(Object.entries(launch.launchValues ?? {}).map(([key, value]) => [key, String(value)]))))
       return fail('INPUT_CONSTRAINT', 'Les champs de lancement sont incomplets.');
@@ -501,7 +503,7 @@ export function createDemoOperateExamples(
         return folderSetting();
       case 'architect_launch_start': {
         const launch = args.request as LaunchRequest;
-        const preview = checkedLaunch(launch, true);
+        const preview = checkedLaunch(launch);
         const snapshot = version(launch.version);
         const { flow } = JSON.parse(snapshot.document.source) as { flow?: DemoFlow };
         const run = await createRun({ id: crypto.randomUUID(), version: launch.version,

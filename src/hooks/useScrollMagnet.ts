@@ -41,6 +41,7 @@ export function useScrollMagnet(
     scrollContainerRef: React.RefObject<HTMLDivElement | null>;
     separatorState: SeparatorState;
     scrollToBottom: () => void;
+    detachForMessageJump: () => void;
 } {
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
     const [state, setState] = useState<SeparatorState>('idle');
@@ -68,6 +69,14 @@ export function useScrollMagnet(
             timerRef.current = null;
         }
     }, []);
+
+    const detachForMessageJump = useCallback(() => {
+        clearTimer();
+        viewportAnchorRef.current = null;
+        // Queued frames must see the jump before React commits the new state.
+        stateRef.current = isActiveRef.current ? 'detached' : 'idle';
+        setState(stateRef.current);
+    }, [clearTimer]);
 
     const isNearBottom = useCallback(() => {
         const el = scrollContainerRef.current;
@@ -179,7 +188,9 @@ export function useScrollMagnet(
             clearTimer();
             setState('locked');
             // Immediately scroll to bottom
-            requestAnimationFrame(() => scrollToBottom());
+            requestAnimationFrame(() => {
+                if (isPinnedState(stateRef.current)) scrollToBottom();
+            });
         } else if (!isActive && wasActive) {
             // Assistant activity ended.
             setState((prev) => {
@@ -202,7 +213,7 @@ export function useScrollMagnet(
                 return 'idle';
             });
         }
-    }, [isActive, clearTimer, scrollToBottom]);
+    }, [isActive, clearTimer, isPinnedState, scrollToBottom]);
 
     // ---------------------------------------------------------------------------
     // Auto-scroll while locked or detaching (react to message changes)
@@ -389,5 +400,5 @@ export function useScrollMagnet(
         };
     }, []);
 
-    return { scrollContainerRef, separatorState: state, scrollToBottom };
+    return { scrollContainerRef, separatorState: state, scrollToBottom, detachForMessageJump };
 }

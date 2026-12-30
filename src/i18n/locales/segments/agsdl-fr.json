@@ -215,6 +215,7 @@
     "checksTitle": "Vérifications que Macro lance de lui-même",
     "addressesTitle": "Adresses extérieures que le blueprint peut joindre",
     "systemsFailed": "Macro n’a pas pu lister vos blueprints.",
+    "partialCatalog": "Certains blueprints ou certaines versions n’ont pas pu être chargés.",
     "noSystems": "Aucun blueprint n’est prêt à être lancé. Enregistrez d’abord une version dans Architect.",
     "noVersionShort": "aucune version",
     "chooseSystem": "Choisir un blueprint",
@@ -1415,6 +1416,7 @@
       "date": "Jour",
       "time": "Heure",
       "past": "Choisissez un moment dans le futur.",
+      "invalidTime": "Cette heure n’existe pas à cette date dans votre fuseau horaire. Choisissez une autre heure.",
       "deadlineWarning": "Le délai de réponse de cette demande expire le {{time}}, avant la fin du report. Sans réponse d’ici là, elle expirera."
     },
     "deleteDialog": {
@@ -1856,12 +1858,10 @@
       "downloadFailed": "Le téléchargement a échoué"
     },
     "saveVersion": {
-      "title": "Enregistrer la version {{number}}",
-      "action": "Enregistrer la version {{number}}",
       "notePlaceholder": "Ce qui change dans cette version…",
       "checking": "Vérification du blueprint…",
       "oldFormat": "Ce blueprint est dans un ancien format",
-      "convertNotice": "Macro va le mettre à jour pour créer la version {{number}}. Le brouillon est converti en même temps ; les versions déjà enregistrées ne changent pas.",
+      "convertNotice": "Macro va le mettre à jour pour créer une nouvelle version. Le brouillon sera converti en même temps. Les versions déjà enregistrées resteront inchangées.",
       "convertDetails": "AgSDL 0.3.0 → 0.4.0.",
       "cannotConvert": "Cette version ne peut pas être enregistrée",
       "cannotSave": "Le blueprint contient des erreurs",

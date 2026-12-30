@@ -1,4 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test';
+import { isChatAdmissionFailure, MacroServiceError } from '../contracts/errors';
+import { ProviderRuntimeError } from './providerErrors';
+import { StreamStopUnconfirmedError } from './streamCancellation';
 import type { StreamingChatOptions } from './contracts';
 import { createStreamAccumulator } from './streamAccumulator';
 import { runToolCallingLoop, type ToolCallingAdapter } from './toolCallingLoop';
@@ -23,8 +26,51 @@ function fixture(maxTurns: number | null | undefined) {
   const adapter: ToolCallingAdapter = {
     kind: 'generic', streamTurn: request, projectTool: result => result.content, afterToolResults() {},
   };
-  return { request, dispatch, run: () => runToolCallingLoop(options, adapter, createStreamAccumulator(options)) };
+  return { options, request, dispatch, run: () => runToolCallingLoop(options, adapter, createStreamAccumulator(options)) };
 }
+
+describe('failed provider turn and attempt persistence', () => {
+  async function failTurn(provider: Error, persistence: Error) {
+    const h = fixture(3);
+    h.request.mockRejectedValue(provider);
+    h.options.onGenerationAttemptsUpdate = mock(async () => { throw persistence; });
+    const failure = await h.run().catch((error: unknown) => error);
+    expect(h.request).toHaveBeenCalledTimes(1);
+    expect(h.options.onGenerationAttemptsUpdate).toHaveBeenCalledTimes(1);
+    return failure;
+  }
+
+  it('keeps both causes without exposing private diagnostics or inviting a retry', async () => {
+    const provider = new ProviderRuntimeError('private response', { kind: 'network', retryable: true });
+    const persistence = new Error('private storage path');
+    const failure = await failTurn(provider, persistence);
+    expect(failure).toBeInstanceOf(AggregateError);
+    const aggregate = failure as AggregateError;
+    expect(aggregate.errors[0]).toBe(provider);
+    expect(aggregate.errors[1]).toBe(persistence);
+    expect(aggregate.message).toContain('could not be saved');
+    expect(String(failure) + JSON.stringify(failure)).not.toContain('private');
+  });
+
+  it('keeps the admission code that prevents replay', async () => {
+    const admission = new MacroServiceError('CHAT_ADMISSION_UNCERTAIN', 'private receipt');
+    const persistence = new Error('private storage path');
+    const failure = await failTurn(admission, persistence);
+    expect(failure).toBeInstanceOf(MacroServiceError);
+    expect(isChatAdmissionFailure(failure)).toBe(true);
+    expect((failure as MacroServiceError).code).toBe(admission.code);
+    expect(((failure as MacroServiceError).details as AggregateError).errors).toEqual([admission, persistence]);
+    expect(String(failure) + JSON.stringify(failure)).not.toContain('private');
+  });
+
+  it.each([true, false])('keeps the stop receipt when the provider owns it: %s', async providerOwnsStop => {
+    const stop = new StreamStopUnconfirmedError('Stop pending');
+    const other = new Error('Other failure');
+    const failure = providerOwnsStop ? await failTurn(stop, other) : await failTurn(other, stop);
+    expect(failure).toBe(stop);
+    expect(stop.secondaryErrors[0]).toBe(other);
+  });
+});
 
 describe('tool calling turn budgets', () => {
   it.each([[1, 3], [2, 3], [3, 3], [51, 50]])('keeps Chat normalization for maxTurns=%i', async (value, normalized) => {

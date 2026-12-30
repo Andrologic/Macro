@@ -51,8 +51,8 @@ const loadMarkdownRenderer = async () => {
   }));
   mock.module('./MarkdownRichContent', () => ({
     __esModule: true,
-    default: ({ content }: { content: string }) => (
-      <div data-testid="markdown-rich-content">{content}</div>
+    default: ({ content, isStreaming }: { content: string; isStreaming?: boolean }) => (
+      <div data-testid="markdown-rich-content" data-streaming={isStreaming}>{content}</div>
     ),
   }));
   mock.module('../ui/Icon', () => ({
@@ -102,6 +102,17 @@ describe('MarkdownRenderer tool trace rendering', () => {
     root = null;
     container = null;
     mock.restore();
+  });
+
+  it('forwards stream completion even when the last fragment is unchanged', async () => {
+    const { MarkdownRenderer } = await loadMarkdownRenderer();
+    for (const isStreaming of [true, false]) {
+      await act(async () => {
+        root?.render(<MarkdownRenderer content="Same content" isStreaming={isStreaming} />);
+      });
+      expect(container?.querySelector('[data-testid="markdown-rich-content"]')?.getAttribute('data-streaming'))
+        .toBe(String(isStreaming));
+    }
   });
 
   it('renders running tools in a dedicated block at the bottom and preserves insertion order', async () => {

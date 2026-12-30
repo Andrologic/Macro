@@ -197,7 +197,8 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [showMenu]);
-  const [isRenameOpen, setIsRenameOpen] = useState(false);
+  const [renameStatus, setRenameStatus] = useState<'closed' | 'editing' | 'saving' | 'failed'>('closed');
+  const renameInFlight = useRef(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -207,7 +208,13 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
     ensureMessagesLoaded,
     getConversationMessages,
     getMessageImages,
-  } = useChatStore();
+  } = useChatStore(useShallow((state) => ({
+    renameConversation: state.renameConversation,
+    deleteConversation: state.deleteConversation,
+    ensureMessagesLoaded: state.ensureMessagesLoaded,
+    getConversationMessages: state.getConversationMessages,
+    getMessageImages: state.getMessageImages,
+  })));
   const hydrateConversationCitations = useCitationsStore(
     (state) => state.hydrateConversationCitations,
   );
@@ -216,10 +223,21 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   );
 
   const handleRename = async (newTitle?: string) => {
-    if (newTitle && newTitle !== conversation.title) {
-      await renameConversation(conversation.id, newTitle);
+    if (renameInFlight.current) return;
+    if (!newTitle || newTitle === conversation.title) {
+      setRenameStatus('closed');
+      return;
     }
-    setIsRenameOpen(false);
+    renameInFlight.current = true;
+    setRenameStatus('saving');
+    try {
+      await renameConversation(conversation.id, newTitle);
+      setRenameStatus('closed');
+    } catch {
+      setRenameStatus('failed');
+    } finally {
+      renameInFlight.current = false;
+    }
   };
 
   const handleDelete = async () => {
@@ -364,7 +382,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
               onClick={() => {
                 if (isDeleting) return;
                 setShowMenu(false);
-                setIsRenameOpen(true);
+                setRenameStatus('editing');
               }}
               disabled={isDeleting}
               className="w-full rounded px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent flex items-center gap-2"
@@ -425,7 +443,9 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
       )}
 
       <ConfirmPromptModal
-        isOpen={isRenameOpen}
+        isOpen={renameStatus !== 'closed'}
+        isSubmitting={renameStatus === 'saving'}
+        returnFocusRef={menuTriggerRef}
         title={t('chat.renameConversationTitle', 'Rename conversation')}
         description={t('chat.renameConversationDescription', 'Choose a new title for this conversation.')}
         confirmLabel={t('common.rename', 'Rename')}
@@ -433,11 +453,17 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
         initialValue={conversation.title}
         inputPlaceholder={t('chat.conversationName', 'Conversation name')}
         requireInput
-        onCancel={() => setIsRenameOpen(false)}
+        onCancel={() => setRenameStatus('closed')}
         onConfirm={(value) => {
           void handleRename(value);
         }}
-      />
+      >
+        {renameStatus === 'failed' && (
+          <p role="alert" className="text-sm text-destructive">
+            {t('chat.renameConversationFailed', 'Failed to rename conversation. Please try again.')}
+          </p>
+        )}
+      </ConfirmPromptModal>
 
       <ConfirmPromptModal
         isOpen={isDeleteOpen}
@@ -494,6 +520,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
   const [isMessageSearchLoading, setIsMessageSearchLoading] = useState(false);
   const [messageSearchError, setMessageSearchError] = useState<string | null>(null);
   const messageSearchRequestRef = useRef(0);
+  const messageActivationRef = useRef(0);
   const archivedIds = useConversationArchiveStore((state) => state.archivedConversationIds);
   const hydrateArchivedConversationIds = useConversationArchiveStore(
     (state) => state.hydrateArchivedConversationIds
@@ -542,7 +569,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
   }, [archivedIds]);
 
   const persistArchivedConversationIds = useCallback(
-    async (nextArchivedIds: Set<string>): Promise<boolean> => {
+    async (nextArchivedIds: Set<string>, operation: 'save' | 'cleanup' = 'save'): Promise<boolean> => {
       const write = archivePersistenceRef.current
         .catch(() => undefined)
         .then(() =>
@@ -554,6 +581,10 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
         await write;
         return true;
       } catch (error) {
+        if (operation === 'cleanup') {
+          notify.warning(t('chat.archiveCleanupFailed'), { duration: Infinity });
+          return false;
+        }
         notify.error(
           t('chat.archivePreferenceSaveFailed', 'Unable to save archived conversations.'),
           { description: error instanceof Error ? error.message : undefined }
@@ -601,8 +632,10 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
       setMessageSearchNextOffset(page.nextOffset);
     } catch (error) {
       if (requestId !== messageSearchRequestRef.current) return;
-      setMessageSearchResults([]);
-      setMessageSearchNextOffset(null);
+      if (!append) {
+        setMessageSearchResults([]);
+        setMessageSearchNextOffset(null);
+      }
       setMessageSearchError(error instanceof Error ? error.message : String(error));
     } finally {
       if (requestId === messageSearchRequestRef.current) setIsMessageSearchLoading(false);
@@ -621,14 +654,14 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     [messageSearchScope],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     messageSearchRequestRef.current += 1;
     setMessageSearchResults([]);
     setFocusedSearchMessageId(null);
     setMessageSearchNextOffset(null);
     setMessageSearchError(null);
-    setIsMessageSearchLoading(false);
     const query = searchQuery.trim();
+    setIsMessageSearchLoading(query.length >= 2);
     if (query.length < 2) {
       return;
     }
@@ -638,6 +671,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
     return () => {
       window.clearTimeout(timeout);
       messageSearchRequestRef.current += 1;
+      messageActivationRef.current += 1;
     };
   }, [runMessageSearch, searchQuery, searchableConversationIds]);
 
@@ -667,10 +701,14 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
   }, [chatConversationTitles, visibleMessageSearchResults]);
 
   const activateMessageSearchResult = useCallback(async (result: MessageSearchResult) => {
+    const activation = ++messageActivationRef.current;
     if (!(await selectConversation(result.conversationId))) return;
+    if (activation !== messageActivationRef.current) return;
     setFocusedSearchMessageId(result.messageId);
     window.requestAnimationFrame(() => {
+      if (activation !== messageActivationRef.current) return;
       window.requestAnimationFrame(() => {
+        if (activation !== messageActivationRef.current) return;
         window.dispatchEvent(new CustomEvent('macro:focus-message', {
           detail: { messageId: result.messageId },
         }));
@@ -823,6 +861,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
       const idsToUpdate = new Set(normalizedIds);
       archiveMutationVersionRef.current += 1;
       const mutationVersion = archiveMutationVersionRef.current;
+      const nativeArchive = isTauriAvailable();
       let archiveWriteCommitted = false;
       const previousArchivedIds = archivedIdsRef.current;
       const nextArchivedIds = new Set(previousArchivedIds);
@@ -844,16 +883,40 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
       try {
         return await commitArchivedConversationMutation({
           write: async () => {
-            if (isTauriAvailable()) {
+            if (nativeArchive) {
               await persistConversationArchives(normalizedIds, shouldArchive);
-              archiveWriteCommitted = true;
-              await useChatStore.getState().refreshConversationMetadata();
-            } else {
-              if (!(await persistArchivedConversationIds(nextArchivedIds))) throw new Error('archive preference write failed');
-              archiveWriteCommitted = true;
+            } else if (!(await persistArchivedConversationIds(nextArchivedIds))) {
+              throw new Error('archive preference write failed');
             }
+            archiveWriteCommitted = true;
           },
           onCommitted: async () => {
+            const confirmation =
+              shouldArchive
+                ? normalizedIds.length === 1
+                  ? t('chat.conversationArchived', 'Conversation archived')
+                  : t('chat.conversationsArchived', '{{count}} conversations archived', {
+                      count: normalizedIds.length,
+                    })
+                : normalizedIds.length === 1
+                  ? t('chat.conversationRestored', 'Conversation restored')
+                  : t('chat.conversationsRestored', '{{count}} conversations restored', {
+                      count: normalizedIds.length,
+                    });
+            let refreshFailed = false;
+            if (nativeArchive) {
+              const refresh = () => useChatStore.getState().refreshConversationMetadata();
+              try {
+                await refresh();
+              } catch {
+                refreshFailed = true;
+                notify.actionRequired(confirmation, {
+                  tone: 'warning',
+                  description: t('chat.archivePreferenceLoadFailed', 'Unable to load archived conversations.'),
+                  actions: [{ label: t('common.refresh', 'Refresh'), onClick: refresh }],
+                });
+              }
+            }
             // Every committed archive owns its draft cleanup, even when a newer
             // mutation now owns the selection and view.
             if (shouldArchive) {
@@ -877,30 +940,16 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
               previousActiveConversationIdRef.current = selectedConversationId;
               setChatShowArchived(false);
             }
-            notify.success(
-              shouldArchive
-                ? normalizedIds.length === 1
-                  ? t('chat.conversationArchived', 'Conversation archived')
-                  : t('chat.conversationsArchived', '{{count}} conversations archived', {
-                      count: normalizedIds.length,
-                    })
-                : normalizedIds.length === 1
-                  ? t('chat.conversationRestored', 'Conversation restored')
-                  : t('chat.conversationsRestored', '{{count}} conversations restored', {
-                      count: normalizedIds.length,
-                    })
-            );
+            if (!refreshFailed) notify.success(confirmation);
           },
           onFailure: async (error) => {
             if (
+              !archiveWriteCommitted &&
               archiveMutationVersionRef.current === mutationVersion &&
               areConversationIdSetsEqual(archivedIdsRef.current, nextArchivedIds)
             ) {
               archivedIdsRef.current = previousArchivedIds;
               replaceSharedArchivedConversationIds(previousArchivedIds);
-              if (archiveWriteCommitted) {
-                await persistArchivedConversationIds(previousArchivedIds);
-              }
             }
             if (!(error instanceof Error && error.message === 'archive preference write failed')) {
               notify.error(t('chat.archiveConversationFailed', 'Unable to update the archived conversation.'), {
@@ -932,16 +981,15 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
 
     archiveMutationVersionRef.current += 1;
     const previousArchivedIds = archivedIdsRef.current;
-    if (!previousArchivedIds.has(conversationId)) {
+    // The list may have pruned the deleted row while deleteConversation was pending.
+    if (!archivedIds.has(conversationId) && !previousArchivedIds.has(conversationId)) {
       return;
     }
     const nextArchivedIds = removeConversationIdsFromSet(previousArchivedIds, idsToRemove);
     archivedIdsRef.current = nextArchivedIds;
     replaceSharedArchivedConversationIds(nextArchivedIds);
-    if (!(await persistArchivedConversationIds(nextArchivedIds))) {
-      throw new Error('La conversation a été supprimée, mais le nettoyage de son archive a échoué.');
-    }
-  }, [persistArchivedConversationIds, replaceSharedArchivedConversationIds]);
+    await persistArchivedConversationIds(nextArchivedIds, 'cleanup');
+  }, [archivedIds, persistArchivedConversationIds, replaceSharedArchivedConversationIds]);
 
   const handleNewChat = useCallback(() => {
     if (showArchived) {
@@ -1109,7 +1157,7 @@ export const ConversationArchive: React.FC<ConversationArchiveProps> = ({ classN
                       <SearchHighlight text={group.title} query={searchQuery} />
                     </span>
                   </span>
-                  {group.results.length > 0 && <span className="mt-1 shrink-0 text-[11px] tabular-nums text-muted-foreground" aria-label={t('chat.matchingMessages', '{{count}} matching messages', { count: group.results.length })}>{group.results.length}</span>}
+                  {group.results.length > 0 && <span className="mt-1 shrink-0 text-[11px] tabular-nums text-muted-foreground" aria-label={t('chat.matchingMessages', { count: group.results.length })}>{group.results.length}</span>}
                 </button>
                 {group.results.length > 0 && (
                   <div className="ml-7 mt-1 space-y-0.5 border-l border-border pl-2">

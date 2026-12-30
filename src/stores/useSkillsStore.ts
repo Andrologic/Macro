@@ -224,8 +224,15 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
   createSkillTemplate: async (data) => {
     settingsMutationVersion += 1;
     set({ saving: true, lastError: null });
+    let created;
     try {
-      const created = await services.createSkillTemplate(data);
+      created = await services.createSkillTemplate(data);
+    } catch (error) {
+      set({ saving: false, lastError: toServiceError(error).message });
+      return null;
+    }
+
+    try {
       const createdSettings = {
         ...get().settingsBySkillId,
         [created.skill.id]: { enabled: true, scriptsEnabled: false },
@@ -248,11 +255,10 @@ export const useSkillsStore = create<SkillsStore>((set, get) => ({
         settingsBySkillId: nextSettings,
         saving: false,
       });
-      return created.skill;
     } catch (error) {
       set({ saving: false, lastError: toServiceError(error).message });
-      return null;
     }
+    return created.skill;
   },
 
   openSkillLocation: async (skillId, target) => {

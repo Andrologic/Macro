@@ -117,6 +117,12 @@ const parseContextWindowInput = (value: string): number | null => {
   return Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : null;
 };
 
+interface BulkResult {
+  enabled: boolean;
+  total: number;
+  failedIds: Set<string>;
+}
+
 export const ModelsSettings: React.FC = () => {
   const manualModelMenuId = useId();
   const { t } = useTranslation();
@@ -135,13 +141,14 @@ export const ModelsSettings: React.FC = () => {
     resetProviderModelContextOverflowLimit,
     setProviderModelContextWindowOverride,
     updateProviderSettings,
-    scanModelsForProvider,
+    scanModelsForProviderWithResult,
     refreshLoadedModelContextCatalog,
     getAvailableReasoningEfforts,
   } = useProviderStore();
 
   const bulkInFlight = React.useRef(new Set<string>());
   const [bulkPending, setBulkPending] = useState<string[]>([]);
+  const [bulkResults, setBulkResults] = useState<Record<string, BulkResult | undefined>>({});
   const [manualModelEditor, setManualModelEditor] = useState<{
     providerId: string;
     originalModelId: string | null;
@@ -227,9 +234,14 @@ export const ModelsSettings: React.FC = () => {
   const syncProvider = async (providerId: string) => {
     setSyncingProvider(providerId);
     try {
-      await refreshCatalog(providerId);
-      await scanModelsForProvider(providerId);
-      notify.success(t('models.modelsRefreshed', 'Models refreshed'));
+      const catalog = await refreshCatalog(providerId);
+      const result = await scanModelsForProviderWithResult(providerId);
+      if (result.status === 'cancelled') return;
+      if (result.status === 'error') {
+        notify.error(result.message || t('models.refreshFailed', 'Failed to refresh models'));
+      } else if (!catalog.error) {
+        notify.success(t('models.modelsRefreshed', 'Models refreshed'));
+      }
     } catch (error) {
       notify.error(getErrorMessage(error, t('models.refreshFailed', 'Failed to refresh models')));
     } finally {
@@ -277,7 +289,8 @@ export const ModelsSettings: React.FC = () => {
   const handleVisibleModelsEnabledChange = async (
     providerId: string,
     enabled: boolean,
-    filteredTargets?: AIModel[]
+    filteredTargets?: AIModel[],
+    retry?: BulkResult
   ) => {
     if (bulkInFlight.current.has(providerId)) return;
     bulkInFlight.current.add(providerId);
@@ -285,11 +298,23 @@ export const ModelsSettings: React.FC = () => {
     try {
       if (!filteredTargets) {
         await setAllProviderModelsEnabled(providerId, enabled);
+        setBulkResults((results) => ({ ...results, [providerId]: undefined }));
         return;
       }
+      // Keep failures outside the current filter available for a later retry.
+      const failedIds = new Set(retry?.failedIds);
       for (const model of filteredTargets) {
-        await setProviderModelEnabled(providerId, model.id, enabled);
+        try {
+          await setProviderModelEnabled(providerId, model.id, enabled);
+          failedIds.delete(model.id);
+        } catch {
+          failedIds.add(model.id);
+        }
       }
+      setBulkResults((results) => ({
+        ...results,
+        [providerId]: { enabled, total: retry?.total ?? filteredTargets.length, failedIds },
+      }));
     } catch (error) {
       notify.error(getErrorMessage(error, t('models.updateFailed', 'Failed to update models')));
     } finally {
@@ -794,6 +819,15 @@ export const ModelsSettings: React.FC = () => {
         const toEnable = models.filter((model) => model.isEnabled === false);
         const toDisable = models.filter((model) => model.isEnabled !== false);
         const isBulkPending = bulkPending.includes(provider.id);
+        const result = bulkResults[provider.id];
+        const retryTargets = result
+          ? (result.enabled ? toEnable : toDisable).filter((model) => result.failedIds.has(model.id))
+          : [];
+        const counts = result && {
+          succeeded: result.total - result.failedIds.size,
+          total: result.total,
+          failed: result.failedIds.size,
+        };
         return (
           <section key={provider.id} aria-label={provider.name} className="settings-group">
             <div className="settings-row min-h-14">
@@ -956,6 +990,25 @@ export const ModelsSettings: React.FC = () => {
                     ? t('models.noModelsFiltered', 'No models match the current filter.')
                     : t('models.noModelsSynced', 'No models synced yet. Click sync to load models.')}
               </p>
+            )}
+
+            {result && counts && !isBulkPending && (
+              <div className="settings-row">
+                <p role="status" className="text-xs text-muted-foreground">
+                  {result.enabled
+                    ? t('models.bulkEnableResult', 'Enabled {{succeeded}} of {{total}}. Failed: {{failed}}.', counts)
+                    : t('models.bulkDisableResult', 'Disabled {{succeeded}} of {{total}}. Failed: {{failed}}.', counts)}
+                </p>
+                {retryTargets.length > 0 && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleVisibleModelsEnabledChange(provider.id, result.enabled, retryTargets, result)}
+                  >
+                    {t('common.retry', 'Retry')} ({retryTargets.length.toLocaleString()})
+                  </Button>
+                )}
+              </div>
             )}
 
             {(models.length > 0 || provider.providerType === 'openrouter') && (
@@ -1124,7 +1177,10 @@ export const ModelsSettings: React.FC = () => {
                     ? `${catalogSuggestionsId}-${catalogSuggestionIndex}` : undefined}
                   autoComplete="off"
                   onFocus={() => setCatalogSuggestionsOpen(true)}
-                  onBlur={() => setCatalogSuggestionsOpen(false)}
+                  onBlur={() => {
+                    setCatalogSuggestionsOpen(false);
+                    setCatalogSuggestionIndex(-1);
+                  }}
                   onChange={(event) => {
                     setManualModelId(event.target.value);
                     if (suggestedNameRef.current !== null) {

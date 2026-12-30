@@ -1,6 +1,7 @@
 import { buildProviderErrorTranscriptMarkdown, resolveChatErrorPresentation } from '../../services/chatErrorPresentation';
 import { describe, expect, it, spyOn } from 'bun:test';
 import { act } from 'react';
+import hljs from 'highlight.js/lib/core';
 import { createRoot } from 'react-dom/client';
 import { notify } from '../ui/toastService';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -63,6 +64,14 @@ $$`);
       '```',
       'After $y$',
     ].join('\n'));
+  });
+
+  it('respects quote depth and resumes math when the quote ends', () => {
+    const code = ['> > ```', '> > ```literal', '> > \\(x\\)', '> > ```'].join('\n');
+    expect(normalizeLatexBracketMath(code + '\n> \\(y\\)')).toBe(code + '\n> $y$');
+    expect(normalizeLatexBracketMath('> ~~~\n> \\(x\\)\n\n\\(y\\)')).toBe('> ~~~\n> \\(x\\)\n\n$y$');
+    const outer = '~~~\n> ~~~\n\\(x\\)\n~~~';
+    expect(normalizeLatexBracketMath(outer)).toBe(outer);
   });
 
   it('leaves unmatched delimiters unchanged', () => {
@@ -259,7 +268,112 @@ describe('MarkdownRichContent context references', () => {
 });
 
 
+describe('MarkdownRichContent streaming code', () => {
+  it.each(['', 'unknown-lang'])('defers detection for "%s" and copies literal code', async (language) => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const detect = spyOn(hljs, 'highlightAuto');
+    const copy = spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const code = 'const value = "<b> & </b>";';
+    const start = '~~~' + language + '\n';
+    const content = start + code + '\n~~~';
+    try {
+      await act(async () => { root.render(<MarkdownRichContent content={start + 'const'} isStreaming />); });
+      await act(async () => { root.render(<MarkdownRichContent content={content} isStreaming />); });
+      expect(detect).not.toHaveBeenCalled();
+      expect(container.querySelector('code')?.textContent).toBe(code);
+      expect(container.querySelector('code *')).toBeNull();
+      await act(async () => { container.querySelector('button')!.click(); });
+      expect(copy).toHaveBeenCalledWith(code);
+
+      await act(async () => { root.render(<MarkdownRichContent content={content} isStreaming={false} />); });
+      expect(detect).toHaveBeenCalledTimes(1);
+      expect(container.querySelector('code span')).not.toBeNull();
+      expect(container.querySelector('code')?.textContent).toBe(code);
+    } finally {
+      copy.mockRestore();
+      detect.mockRestore();
+      await act(async () => root.unmount());
+    }
+  });
+
+  it('keeps highlighting recognized languages while streaming', () => {
+    const markup = renderToStaticMarkup(
+      <MarkdownRichContent content={'~~~js\nconst value = 42;\n~~~'} isStreaming />
+    );
+    expect(markup).toContain('hljs-keyword');
+  });
+});
+
 describe('MarkdownRichContent clipboard', () => {
+  it('renders and copies quoted code literally while converting surrounding math', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const copy = spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const code = String.raw`\(x\)`;
+    const quoted = ['> ~~~', '> ' + code, '> ~~~'].join('\n');
+    const content = quoted + '\n> \\(y\\)';
+    try {
+      expect(normalizeLatexBracketMath(content)).toBe(quoted + '\n> $y$');
+      await act(async () => { root.render(<MarkdownRichContent content={content} />); });
+      expect(container.querySelector('blockquote pre code')?.textContent).toBe(code);
+      expect(container.querySelector('blockquote .katex')).not.toBeNull();
+      await act(async () => { container.querySelector('button')!.click(); });
+      expect(copy).toHaveBeenCalledWith(code);
+    } finally {
+      copy.mockRestore();
+      await act(async () => root.unmount());
+    }
+  });
+
+  it.each(['before', 'after'])('drops confirmation when code grows %s copy resolves', async (timing) => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    let resolveCopy!: () => void;
+    const copy = spyOn(navigator.clipboard, 'writeText').mockImplementation(() =>
+      new Promise<void>((resolve) => { resolveCopy = resolve; })
+    );
+    const render = (code: string) => act(async () => {
+      root.render(<MarkdownRichContent content={'~~~\n' + code} isStreaming />);
+    });
+    try {
+      await render('a');
+      await act(async () => { container.querySelector('button')!.click(); });
+      expect(copy).toHaveBeenCalledWith('a');
+      if (timing === 'before') await render('ab');
+      await act(async () => { resolveCopy(); });
+      if (timing === 'after') {
+        expect(container.querySelector('button')?.textContent).toContain('Copied');
+        await render('ab');
+      }
+      expect(container.querySelector('button')?.textContent).toContain('Copy code');
+    } finally {
+      copy.mockRestore();
+      await act(async () => root.unmount());
+    }
+  });
+
+  it('keeps the newer confirmation when an earlier copy resolves late', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    let resolveFirst!: () => void;
+    const copy = spyOn(navigator.clipboard, 'writeText')
+      .mockResolvedValue(undefined)
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { resolveFirst = resolve; }));
+    try {
+      for (const code of ['a', 'ab']) {
+        await act(async () => { root.render(<MarkdownRichContent content={'~~~\n' + code} isStreaming />); });
+        await act(async () => { container.querySelector('button')!.click(); });
+      }
+      expect(copy).toHaveBeenLastCalledWith('ab');
+      await act(async () => { resolveFirst(); });
+      expect(container.querySelector('button')?.textContent).toContain('Copied');
+    } finally {
+      copy.mockRestore();
+      await act(async () => root.unmount());
+    }
+  });
+
   it('makes the code copy button visible on keyboard focus without hover', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);

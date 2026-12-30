@@ -1,10 +1,14 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import {
   appUpdaterClient,
-  toAppUpdateErrorMessage,
+  appUpdateErrorDetail,
   type AppUpdateMetadata,
   type AppUpdaterClient,
 } from '../services/appUpdater';
+import type { UpdateChannel } from '../services/updateChannels';
+import { shutdownStartedAfterFailure } from '../services/windowShutdown';
+
+type BeforeReset = () => Promise<UpdateChannel | void>;
 
 export type AppUpdatePhase =
   | 'idle'
@@ -15,9 +19,25 @@ export type AppUpdatePhase =
   | 'installing'
   | 'error';
 
-export type AppUpdateCheckOutcome = 'upToDate' | 'ready' | 'error';
+export type AppUpdateCheckOutcome = 'upToDate' | 'ready' | 'installing' | 'error';
+export type AppInstallResult =
+  | { outcome: 'started' | 'cancelled' }
+  | { outcome: 'prepareFailed' | 'installFailed'; shutdownStarted: boolean };
+
+const activationState = (update: AppUpdateMetadata) => {
+  const failed = Boolean(update.activationError)
+    || update.activationPhase === 'unconfirmed'
+    || update.activationPhase === 'failed';
+  return {
+    phase: failed ? 'error' : update.activationPhase === 'activating' ? 'installing' : 'ready',
+    availableUpdate: update,
+    error: failed ? appUpdateErrorDetail('install') : null,
+    errorOperation: failed ? 'install' : null,
+  } as const;
+};
 
 export interface AppUpdateState {
+  channel: UpdateChannel | null;
   phase: AppUpdatePhase;
   currentVersion: string | null;
   availableUpdate: AppUpdateMetadata | null;
@@ -25,14 +45,14 @@ export interface AppUpdateState {
   totalBytes: number | null;
   checkInProgress: boolean;
   error: string | null;
-  errorOperation: 'check' | 'download' | 'install' | null;
+  errorOperation: 'check' | 'download' | 'install' | 'cleanup' | null;
   detailsOpen: boolean;
   initialize: () => Promise<void>;
   checkForUpdates: (options?: { explicit?: boolean }) => Promise<AppUpdateCheckOutcome>;
-  installAndRestart: () => Promise<boolean>;
+  installAndRestart: (approvedRuns: string[]) => Promise<AppInstallResult>;
   openDetails: () => void;
   closeDetails: () => void;
-  reset: (beforeReset?: () => Promise<void>) => Promise<void>;
+  reset: (beforeReset?: BeforeReset) => Promise<void>;
 }
 
 const INITIAL_STATE = {
@@ -53,9 +73,8 @@ export const createAppUpdateStore = (
 ): UseBoundStore<StoreApi<AppUpdateState>> => {
   let initializePromise: Promise<void> | null = null;
   let checkPromise: Promise<AppUpdateCheckOutcome> | null = null;
-  let installPromise: Promise<boolean> | null = null;
+  let installPromise: Promise<AppInstallResult> | null = null;
   let resetPromise: Promise<void> | null = null;
-  let resetBlocked = false;
   let stateRevision = 0;
   let upToDateTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -65,38 +84,48 @@ export const createAppUpdateStore = (
   };
 
   return create<AppUpdateState>((set, get) => {
-    const neutralizeStagedUpdate = () => set({
-      ...INITIAL_STATE,
-    });
-
-    const runReset = async (beforeReset?: () => Promise<void>) => {
+    const runReset = async (beforeReset?: BeforeReset) => {
       clearUpToDateTimer();
       stateRevision += 1;
-      neutralizeStagedUpdate();
+      const previous = get();
+      const { phase, detailsOpen, errorOperation } = previous;
+      // Keep the dialog and any cleanup error visible until the retry succeeds.
+      if (!beforeReset && phase === 'error'
+        && (errorOperation === 'cleanup' || (detailsOpen && errorOperation === 'install'))) {
+        set({ checkInProgress: true });
+      } else {
+        set(INITIAL_STATE);
+      }
       if (initializePromise) await initializePromise;
       if (checkPromise) await checkPromise;
       if (installPromise) await installPromise;
 
-      let beforeResetError: unknown = null;
+      let channel: UpdateChannel | void;
       try {
-        await beforeReset?.();
+        channel = await beforeReset?.();
       } catch (error) {
-        beforeResetError = error;
+        // A failed save leaves the old channel and its staged package intact.
+        if (errorOperation === 'cleanup') set(previous);
+        else await readStatus();
+        throw error;
       }
+      if (channel) set({ channel });
 
-      let cleanupError: unknown = null;
       try {
         await client.reset();
       } catch (error) {
-        cleanupError = error;
+        set({
+          phase: 'error',
+          checkInProgress: false,
+          errorOperation: 'cleanup',
+          error: null,
+        });
+        throw error;
       }
       set(INITIAL_STATE);
-      resetBlocked = cleanupError !== null;
-      if (beforeResetError !== null) throw beforeResetError;
-      if (cleanupError !== null) throw cleanupError;
     };
 
-    const startReset = (beforeReset?: () => Promise<void>) => {
+    const startReset = (beforeReset?: BeforeReset) => {
       let resolveReset!: () => void;
       let rejectReset!: (error: unknown) => void;
       const currentReset = new Promise<void>((resolve, reject) => {
@@ -119,7 +148,7 @@ export const createAppUpdateStore = (
 
     const queueReset = (
       previousReset: Promise<void>,
-      beforeReset?: () => Promise<void>,
+      beforeReset?: BeforeReset,
     ) => {
       let resolveReset!: () => void;
       let rejectReset!: (error: unknown) => void;
@@ -146,55 +175,69 @@ export const createAppUpdateStore = (
       return queuedReset;
     };
 
+    const readStatus = async () => {
+      if (initializePromise) return initializePromise;
+      const revision = stateRevision;
+      initializePromise = (async () => {
+        try {
+          const result = await client.status();
+          if (revision !== stateRevision) return;
+          if (!result.update) {
+            if (get().availableUpdate?.activationPhase === 'activating') {
+              set({ ...INITIAL_STATE, currentVersion: result.currentVersion });
+            } else {
+              set({ currentVersion: result.currentVersion });
+            }
+            return;
+          }
+          const activation = activationState(result.update);
+          set({
+            ...activation,
+            currentVersion: result.currentVersion,
+            downloadedBytes: 0,
+            totalBytes: activation.phase === 'error' ? null : 0,
+          });
+        } catch {
+          if (revision !== stateRevision) return;
+          set({
+            phase: 'error',
+            error: appUpdateErrorDetail('check'),
+            errorOperation: 'check',
+          });
+        } finally {
+          initializePromise = null;
+        }
+      })();
+      return initializePromise;
+    };
+
     return {
       ...INITIAL_STATE,
+      channel: null,
 
       initialize: async () => {
-        if (resetPromise || resetBlocked) return;
-        if (initializePromise) return initializePromise;
-        const revision = stateRevision;
-        initializePromise = (async () => {
-          try {
-            const result = await client.status();
-            if (revision !== stateRevision) return;
-            if (!result.update) {
-              set({ currentVersion: result.currentVersion });
-              return;
-            }
-            const activationFailed = Boolean(result.update.activationError);
-            set({
-              phase: activationFailed ? 'error' : 'ready',
-              currentVersion: result.currentVersion,
-              availableUpdate: result.update,
-              downloadedBytes: 0,
-              totalBytes: result.update.activationError ? null : 0,
-              error: activationFailed
-                ? toAppUpdateErrorMessage(result.update.activationError, 'install')
-                : null,
-              errorOperation: activationFailed ? 'install' : null,
-            });
-          } catch (error) {
-            if (revision !== stateRevision) return;
-            set({
-              phase: 'error',
-              error: toAppUpdateErrorMessage(error, 'check'),
-              errorOperation: 'check',
-            });
-          } finally {
-            initializePromise = null;
-          }
-        })();
-        return initializePromise;
+        if (resetPromise || installPromise || checkPromise || get().errorOperation === 'cleanup') return;
+        return readStatus();
       },
 
       checkForUpdates: async (options) => {
-        if (resetPromise || resetBlocked) return 'error';
+        if (resetPromise) return 'error';
+        const explicit = options?.explicit !== false;
+        if (get().errorOperation === 'cleanup') {
+          if (!explicit) return 'error';
+          try {
+            await get().reset();
+          } catch {
+            return 'error';
+          }
+          if (resetPromise) return 'error';
+        }
         const revision = stateRevision;
         if (initializePromise) await initializePromise;
         if (revision !== stateRevision) return 'error';
         if (checkPromise) return checkPromise;
-        if (get().phase === 'installing') return 'error';
-        const explicit = options?.explicit !== false;
+        if (get().phase === 'installing') return 'installing';
+        if (!explicit && get().errorOperation === 'install') return 'error';
 
         checkPromise = (async () => {
           clearUpToDateTimer();
@@ -244,26 +287,20 @@ export const createAppUpdateStore = (
               return 'upToDate';
             }
 
+            const activation = activationState(result.update);
             set((state) => ({
-              phase: result.update?.activationError ? 'error' : 'ready',
+              ...activation,
               currentVersion: result.currentVersion,
-              availableUpdate: result.update,
               downloadedBytes: state.totalBytes ?? state.downloadedBytes,
-              error: result.update?.activationError
-                ? toAppUpdateErrorMessage(result.update.activationError, 'install')
-                : null,
-              errorOperation: result.update?.activationError ? 'install' : null,
             }));
-            return 'ready';
-          } catch (error) {
+            return activation.phase;
+          } catch {
             if (revision !== stateRevision) return 'error';
+            const errorOperation = downloadStarted ? 'download' : 'check';
             set({
               phase: 'error',
-              error: toAppUpdateErrorMessage(
-                error,
-                downloadStarted ? 'download' : 'check',
-              ),
-              errorOperation: downloadStarted ? 'download' : 'check',
+              error: appUpdateErrorDetail(errorOperation),
+              errorOperation,
               downloadedBytes: 0,
               totalBytes: null,
             });
@@ -277,35 +314,40 @@ export const createAppUpdateStore = (
         return checkPromise;
       },
 
-      installAndRestart: async () => {
-        if (resetPromise || resetBlocked) return false;
+      installAndRestart: async (approvedRuns) => {
+        if (resetPromise || get().errorOperation === 'cleanup') return { outcome: 'cancelled' };
         if (installPromise) return installPromise;
         const state = get();
         const canRetryInstall = state.phase === 'error'
           && state.errorOperation === 'install'
           && state.availableUpdate !== null;
-        if (state.phase !== 'ready' && !canRetryInstall) return false;
+        if (!state.availableUpdate || (state.phase !== 'ready' && !canRetryInstall)) return { outcome: 'cancelled' };
 
+        const { version } = state.availableUpdate;
+        // A status read started before installation must not re-enable this package.
+        stateRevision += 1;
         const revision = stateRevision;
-        installPromise = (async () => {
-          if (revision === stateRevision) {
-            set({ phase: 'installing', error: null, errorOperation: null });
-          }
+        installPromise = (async (): Promise<AppInstallResult> => {
+          set({ phase: 'installing', checkInProgress: false, error: null, errorOperation: null });
           try {
-            const started = await client.installAndRelaunch();
+            const started = await client.installAndRelaunch(version, approvedRuns);
             if (!started) {
               if (revision === stateRevision) set({ phase: 'ready' });
-              return false;
+              return { outcome: 'cancelled' };
             }
-            return true;
+            return { outcome: 'started' };
           } catch (error) {
-            if (revision !== stateRevision) return false;
-            set({
+            const shutdownStarted = shutdownStartedAfterFailure(error);
+            if (typeof error === 'object' && error && 'code' in error && error.code === 'UPDATE_PREPARATION_FAILED') {
+              if (revision === stateRevision) set({ phase: 'ready' });
+              return { outcome: 'prepareFailed', shutdownStarted };
+            }
+            if (revision === stateRevision) set({
               phase: 'error',
-              error: toAppUpdateErrorMessage(error, 'install'),
+              error: appUpdateErrorDetail('install'),
               errorOperation: 'install',
             });
-            return false;
+            return { outcome: 'installFailed', shutdownStarted };
           } finally {
             installPromise = null;
           }

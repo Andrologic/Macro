@@ -8,6 +8,8 @@ import type { EngineSourceRevision, HumanPage030, PublicSnapshot, RunPage030, Ru
 import { inspectCatalogue } from './scenarioResults';
 import { createDemoRuntime } from './runtime';
 
+const automaticLaunch = { configuration: { workingFolder: null }, expectedAutomaticWorkingFolder: '/demo/Documents/Macro' };
+
 test('Operate loads each demo run through the production read adapter and its saved blueprint', async () => {
   const { invoke } = createDemoRuntime();
   const transport: RunReadTransport030 = {
@@ -55,7 +57,7 @@ test('Operate loads each demo run through the production read adapter and its sa
 test('keeps free messages scoped to one available agent and deduplicates retries', async () => {
   const { invoke } = createDemoRuntime();
   const { identity, source } = await invoke('architect_launch_start', { request: {
-    version: { blueprintId: 'support-desk', number: 1 }, configuration: { workingFolder: null }, name: 'Accueil',
+    version: { blueprintId: 'support-desk', number: 1 }, ...automaticLaunch, name: 'Accueil',
   } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
   const scope = { ...identity, source };
   const read = () => invoke('execution_read_runtime_projection030', { scope }) as Promise<RuntimeProjectionPage030>;
@@ -89,9 +91,8 @@ test('keeps free messages scoped to one available agent and deduplicates retries
 test('prepares, launches, controls and deletes a simulated run', async () => {
   const { invoke } = createDemoRuntime();
   const version = { blueprintId: 'brief', number: 1 };
-  const configuration = { workingFolder: null };
-  const launch = { version, configuration, startMessage: 'Livraison 2.4 à annoncer aux clients.', name: 'Essai', modelOverrides: {} };
-  expect(await invoke('architect_launch_prepare', { version, configuration })).toMatchObject({
+  const launch = { version, ...automaticLaunch, startMessage: 'Livraison 2.4 à annoncer aux clients.', name: 'Essai', modelOverrides: {} };
+  expect(await invoke('architect_launch_prepare', { version, configuration: launch.configuration, automaticFolder: true })).toMatchObject({
     version, startMessageRequired: true, blockers: [], workingFolderMode: 'perExecution',
   });
   await expect(invoke('architect_launch_start', { request: { ...launch, startMessage: '' } })).rejects.toMatchObject({ code: 'INPUT_CONSTRAINT' });
@@ -123,6 +124,8 @@ test('the automatic folder applies to manual launches and a one-off override lea
     automaticWorkingFolder: '/demo/Documents/Macro', workingFolderMode: 'atLaunch', blockers: [],
   });
   await invoke('architect_launch_set_automatic_folder', { folder: '/demo/luma' });
+  await expect(invoke('architect_launch_start', { request: { version, ...automaticLaunch, launchValues: { catalogue: 'Maison' } } }))
+    .rejects.toMatchObject({ code: 'WORKING_FOLDER_CHANGED' });
   expect(await prepare('/demo/helio')).toMatchObject({
     automaticWorkingFolder: '/demo/luma', configuration: { workingFolder: '/demo/helio' },
   });
@@ -226,7 +229,7 @@ test('lists an adapted execution under its own name while preserving the origina
   const draft = await invoke('architect_adapt_version', { key, name: 'Portail 3.1', projectId: 'demo-studio' }) as { id: string; revision: number };
   const version = { blueprintId: draft.id, number: 1 };
   await invoke('architect_save_version', { blueprintId: draft.id, expectedRevision: draft.revision });
-  await invoke('architect_launch_start', { request: { version, configuration: { workingFolder: null }, name: 'Essai' } });
+  await invoke('architect_launch_start', { request: { version, ...automaticLaunch, name: 'Essai' } });
   const records = () => invoke('architect_launch_run_systems') as Promise<ArchiveRunRecord[]>;
   const entries = await records();
   expect(entries.find(row => row.version.blueprintId === draft.id)).toMatchObject({ systemLabel: 'Portail 3.1', runName: 'Essai' });
@@ -239,7 +242,7 @@ test('plays parallel checks through the join and stays at the approval until ans
   let now = Date.now();
   const { invoke } = createDemoRuntime(undefined, { clock: () => now });
   const { identity, source } = await invoke('architect_launch_start', { request: {
-    version: { blueprintId: 'portal-review', number: 1 }, configuration: { workingFolder: null }, name: 'Essai de bout en bout',
+    version: { blueprintId: 'portal-review', number: 1 }, ...automaticLaunch, name: 'Essai de bout en bout',
   } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
   const scope = { ...identity, source };
   const read = () => invoke('execution_read_runtime_projection030', { scope }) as Promise<RuntimeProjectionPage030>;
@@ -281,7 +284,7 @@ test('continues a launched voice report after the human reply in the same agent 
   let now = Date.now();
   const { invoke } = createDemoRuntime(undefined, { clock: () => now });
   const { identity, source } = await invoke('architect_launch_start', { request: {
-    version: { blueprintId: 'voice-notes', number: 1 }, configuration: { workingFolder: null },
+    version: { blueprintId: 'voice-notes', number: 1 }, ...automaticLaunch,
   } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
   const scope = { ...identity, source };
   const tick = async () => {
@@ -350,7 +353,7 @@ test('a clear transcript goes straight to the report without asking for names', 
   let now = Date.now();
   const { invoke } = createDemoRuntime(undefined, { clock: () => now });
   const { identity, source } = await invoke('architect_launch_start', { request: {
-    version: { blueprintId: 'voice-notes', number: 1 }, configuration: { workingFolder: null },
+    version: { blueprintId: 'voice-notes', number: 1 }, ...automaticLaunch,
     startMessage: 'Décision : ouvrir la bêta.\nLou publiera le formulaire vendredi.',
   } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
   const scope = { ...identity, source };
@@ -386,7 +389,7 @@ test.each([
   let now = Date.now();
   const { invoke } = createDemoRuntime(undefined, { clock: () => now });
   const { identity, source } = await invoke('architect_launch_start', { request: {
-    version: { blueprintId: 'support-desk', number: 3 }, configuration: { workingFolder: null }, startMessage: message,
+    version: { blueprintId: 'support-desk', number: 3 }, ...automaticLaunch, startMessage: message,
   } }) as { identity: { systemStartId: string; snapshotId: string }; source: EngineSourceRevision };
   const scope = { ...identity, source };
   const read = () => invoke('execution_read_runtime_projection030', { scope }) as Promise<RuntimeProjectionPage030>;
